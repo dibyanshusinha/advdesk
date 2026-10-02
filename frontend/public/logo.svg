@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="15 35 170 110" width="100%" height="100%">
+  <rect x="15" y="35" width="170" height="110" fill="#ffffff" />
+  <!-- Left & Right Desk Sections -->
+  <g stroke="#0B1F33" stroke-width="7.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Left Desk Section -->
+    <line x1="20" y1="95" x2="72" y2="95" />
+    <polyline points="35,115 35,107 55,107" />
+
+    <!-- Right Desk Section -->
+    <line x1="180" y1="95" x2="128" y2="95" />
+    <polyline points="165,115 165,107 145,107" />
+  </g>
+
+  <!-- Tie Knot & Body -->
+  <g stroke="#B8892D" stroke-width="7.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Tie Knot -->
+    <polygon points="90,40 110,40 105,55 95,55" />
+
+    <!-- Tie Body -->
+    <polygon points="95,62 105,62 116,120 100,140 84,120" />
+  </g>
+</svg>
