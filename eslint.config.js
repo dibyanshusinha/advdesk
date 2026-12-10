@@ -22,4 +22,25 @@ export default [
       ],
     },
   },
+  {
+    files: [
+      "backend/**/*.{js,mjs}",
+      "db/**/*.js",
+      "frontend/tests/**/*.mjs",
+      "*.js",
+    ],
+    languageOptions: {
+      ecmaVersion: "latest",
+      sourceType: "module",
+      // Browser tests pass callbacks into the page, so browser globals are allowed there.
+      globals: { ...globals.node, ...globals.browser },
+    },
+    rules: {
+      ...js.configs.recommended.rules,
+      "no-unused-vars": [
+        "error",
+        { argsIgnorePattern: "^_", ignoreRestSiblings: true },
+      ],
+    },
+  },
 ];

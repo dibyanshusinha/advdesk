@@ -15,11 +15,11 @@ try {
     ],
   });
   console.log(
-    `Live OmniRoute conversation passed (${result.reply.length} characters).`,
+    `Live model conversation passed (${result.reply.length} characters).`,
   );
 } catch (error) {
   console.error(
-    `Conversation check failed: ${error.code || error.name}. Check the gateway connection, model ID and server credentials.`,
+    `Conversation check failed: ${error.code || error.name}. Check the model provider, model ID and server credentials.`,
   );
   process.exitCode = 1;
 }

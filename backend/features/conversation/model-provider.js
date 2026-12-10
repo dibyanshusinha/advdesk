@@ -1,23 +1,142 @@
-/** Text-only OmniRoute adapter. Credentials and raw provider errors stay on the server. */
-import { completionUrl } from "./model-config.js";
-const failure = (code, message) => Object.assign(new Error(message), { code });
-export async function modelTransport(transport, _url, request) {
-  const key = process.env.ADVDESK_OMNIROUTE_API_KEY?.trim();
-  const local = JSON.parse(request.body);
-  const response = await transport(completionUrl(), {
-    ...request,
+/**
+ * Text-only model adapters. Each returns { content, truncated } or throws an
+ * error with a stable `code`; raw provider responses and credentials stay here.
+ */
+import Anthropic from "@anthropic-ai/sdk";
+import {
+  chatModel,
+  claudeEffort,
+  completionUrl,
+  modelProvider,
+} from "./model-config.js";
+
+export const MAX_REPLY_TOKENS = 16000;
+const failure = (code, message, cause) =>
+  Object.assign(new Error(message, { cause }), { code });
+
+/**
+ * Ask the configured model for the next reply.
+ * `system` is the policy text; `messages` alternate user/assistant turns.
+ */
+export async function requestCompletion(
+  transport,
+  { system, messages, signal },
+) {
+  const model = chatModel();
+  return modelProvider() === "anthropic"
+    ? requestClaude(transport, { model, system, messages, signal })
+    : requestOpenAICompatible(transport, { model, system, messages, signal });
+}
+
+// Models that accept server-side refusal fallbacks ("default" routes by category).
+const FALLBACK_MODELS =
+  /^claude-(fable-5-[12]|mythos-5-[12]|opus-5(-5)?|sonnet-5-5)$/;
+
+async function requestClaude(transport, { model, system, messages, signal }) {
+  // The SDK reads ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or an `ant auth login` profile.
+  const client = new Anthropic({ fetch: transport, maxRetries: 2 });
+  const effort = claudeEffort(model);
+  const fallbacks = FALLBACK_MODELS.test(model);
+  let response;
+  try {
+    response = await client.beta.messages.create(
+      {
+        model,
+        max_tokens: MAX_REPLY_TOKENS,
+        // The policy never changes, so it is cached across turns.
+        system: [
+          { type: "text", text: system, cache_control: { type: "ephemeral" } },
+        ],
+        messages,
+        ...(effort ? { output_config: { effort } } : {}),
+        // If a safety classifier declines, retry on a suitable model in the same call.
+        ...(fallbacks
+          ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }
+          : {}),
+      },
+      { signal },
+    );
+  } catch (error) {
+    throw classifyClaudeError(error);
+  }
+  if (response.stop_reason === "refusal")
+    throw failure("MODEL_REFUSAL", "The model declined this request");
+  const content = response.content
+    .filter((block) => block.type === "text")
+    .map((block) => block.text)
+    .join("");
+  if (!content.trim())
+    throw failure("MODEL_EMPTY_RESPONSE", "The model returned no answer");
+  return { content, truncated: response.stop_reason === "max_tokens" };
+}
+
+function classifyClaudeError(error) {
+  // Abort and timeout keep their names so errors.js reports them as timeouts.
+  if (error instanceof Anthropic.APIUserAbortError)
+    return Object.assign(new Error("Request cancelled"), {
+      name: "AbortError",
+    });
+  if (error instanceof Anthropic.APIConnectionTimeoutError)
+    return Object.assign(new Error("Request timed out"), {
+      name: "TimeoutError",
+    });
+  if (error instanceof Anthropic.APIConnectionError)
+    return failure(
+      "CONNECTION_FAILED",
+      "Could not reach the Claude API",
+      error,
+    );
+  if (
+    error instanceof Anthropic.AuthenticationError ||
+    error instanceof Anthropic.PermissionDeniedError
+  )
+    return failure(
+      "MODEL_AUTH_ERROR",
+      "Claude API credentials rejected",
+      error,
+    );
+  if (error instanceof Anthropic.NotFoundError)
+    return failure("MODEL_NOT_FOUND", "Claude model not found", error);
+  if (error instanceof Anthropic.APIError && [503, 529].includes(error.status))
+    return failure("MODEL_BUSY", "Claude API overloaded", error);
+  if (error instanceof Anthropic.RateLimitError)
+    return failure("MODEL_RATE_LIMIT", "Claude API rate limit", error);
+  if (error instanceof Anthropic.APIError) {
+    if (error.status === 402 || error.type === "billing_error")
+      return failure("MODEL_QUOTA_EXHAUSTED", "Claude API billing", error);
+    return failure(
+      "MODEL_HTTP_ERROR",
+      `Claude API request failed (HTTP ${error.status ?? "stream"})`,
+      error,
+    );
+  }
+  // Missing credentials surface as a plain Error from the SDK constructor or request.
+  if (/api[_ ]?key|auth/i.test(error?.message || ""))
+    return failure("MODEL_AUTH_ERROR", "Claude API credentials missing", error);
+  return error;
+}
+
+async function requestOpenAICompatible(
+  transport,
+  { model, system, messages, signal },
+) {
+  const key = process.env.ADVDESK_OPENAI_API_KEY?.trim();
+  const url = completionUrl();
+  // `store` is OpenAI's own field; other providers (Gemini, for one) reject it.
+  const openai = new URL(url).hostname === "api.openai.com";
+  const response = await transport(url, {
+    method: "POST",
+    signal,
     headers: {
       "Content-Type": "application/json",
       ...(key ? { Authorization: `Bearer ${key}` } : {}),
-      "X-OmniRoute-No-Cache": "true",
-      "x-omniroute-no-memory": "true",
     },
     body: JSON.stringify({
-      model: local.model,
-      messages: local.messages,
-      store: false,
+      model,
+      messages: [{ role: "system", content: system }, ...messages],
+      ...(openai ? { store: false } : {}),
       stream: false,
-      max_tokens: 4096,
+      max_tokens: MAX_REPLY_TOKENS,
     }),
   });
   if (!response.ok) {
@@ -43,21 +162,19 @@ export async function modelTransport(transport, _url, request) {
             : "MODEL_RATE_LIMIT"
           : response.status === 404
             ? "MODEL_NOT_FOUND"
-            : "MODEL_HTTP_ERROR";
-    throw failure(code, `OmniRoute request failed (HTTP ${response.status})`);
+            : response.status === 503 || response.status === 529
+              ? "MODEL_BUSY"
+              : "MODEL_HTTP_ERROR";
+    throw failure(code, `Model request failed (HTTP ${response.status})`);
   }
   const result = await response.json();
   const choice = result.choices?.[0];
   if (choice?.message?.refusal || choice?.finish_reason === "content_filter")
     throw failure("MODEL_REFUSAL", "The model declined this request");
-  if (choice && choice.finish_reason !== "stop")
-    throw failure("MODEL_INCOMPLETE", "The model did not finish its response");
   const content = choice?.message?.content;
   if (typeof content !== "string" || !content.trim())
     throw failure("MODEL_EMPTY_RESPONSE", "The model returned no answer");
-  return {
-    ok: true,
-    status: 200,
-    json: async () => ({ message: { content } }),
-  };
+  // Providers differ ("stop", "end_turn", null); only a length stop is special.
+  const truncated = ["length", "max_tokens"].includes(choice.finish_reason);
+  return { content, truncated };
 }

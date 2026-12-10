@@ -8,6 +8,11 @@ import { readLocal } from "../../shared/storage.js";
 import { createVoiceController } from "../voice/voice-controller.js";
 import { restoreSession, snapshot, userText } from "./session.js";
 
+// Keep in step with backend/features/conversation/conversation.js.
+const USER_TURN_MAX = 12000;
+const MAX_TURNS = 400;
+const MAX_CONVERSATION_CHARS = 1000000;
+
 export function createWorkspace() {
   let saved;
   try {
@@ -29,7 +34,8 @@ export function createWorkspace() {
     voiceMode: "ready",
     listening: false,
     liveTranscript: "",
-    voiceConsent: false,
+    voiceConsent: readLocal("advdesk-voice-consent", false) === true,
+    retentionDays: 30,
     sendAnswer: false,
     dialog: null,
     conflictAccount: null,
@@ -67,29 +73,40 @@ export function createWorkspace() {
     request = null;
     update({ busy: false });
   }
+  // Pause voice only. A reply already on its way keeps coming: playing a message,
+  // opening a menu or going Home must not silently drop it.
   function stop() {
-    cancel();
     voice.stop();
   }
+  // The unanswered pendingRequest is kept so the next request can supersede it.
   function replaceTurns(turns) {
     version++;
-    update({ turns, statements: userText(turns), pendingRequest: null });
+    update({ turns, statements: userText(turns) });
     persist();
   }
-  function loadSaved(value) {
+  function loadSaved(value, { sameText = false } = {}) {
     const turns = value.turns.map(({ role, content }) => ({ role, content }));
-    if (value.reply && turns.at(-1)?.role === "user")
-      turns.push({ role: "assistant", content: value.reply });
+    const answered = Boolean(value.reply) && turns.at(-1)?.role === "user";
+    if (answered) turns.push({ role: "assistant", content: value.reply });
+    const unanswered = turns.at(-1)?.role === "user";
     replaceTurns(turns);
     update({
       serverRevision: value.revision,
+      // A reload keeps its request ID only if the text is unchanged, so the
+      // server can hand back the same reply instead of starting another.
+      pendingRequest:
+        sameText && unanswered && !answered ? state.pendingRequest : null,
       dialog: null,
       conflictAccount: null,
-      retry: false,
-      status: "Your turn · Speak or type",
+      retry: unanswered,
+      status: unanswered
+        ? "No reply was received. Retry to get one."
+        : "Your turn · Speak or type",
       voiceMode: "paused",
     });
     persist();
+    // Collect a reply the server is still preparing, or was preparing at reload.
+    if (unanswered && state.pendingRequest) respond();
   }
   // Only apply a response if it still belongs to this request and conversation.
   async function respond() {
@@ -102,7 +119,7 @@ export function createWorkspace() {
       target = state.currentWorkingId;
     const signal = AbortSignal.any([
       controller.signal,
-      AbortSignal.timeout(65000),
+      AbortSignal.timeout(190000),
     ]);
     const current = () =>
       !disposed &&
@@ -126,11 +143,17 @@ export function createWorkspace() {
         });
       }
       const fingerprint = JSON.stringify(state.turns);
-      if (state.pendingRequest?.fingerprint !== fingerprint)
+      const previous = state.pendingRequest;
+      if (previous?.fingerprint !== fingerprint)
         update({
+          // A new request replaces the last unanswered one from this tab, so the
+          // server does not mistake it for a change made in another tab.
           pendingRequest: {
             id: crypto.randomUUID(),
-            expectedRevision: state.serverRevision,
+            expectedRevision: previous
+              ? previous.expectedRevision
+              : state.serverRevision,
+            supersedes: previous?.id,
             fingerprint,
           },
         });
@@ -142,6 +165,9 @@ export function createWorkspace() {
           turns: state.turns,
           requestId: state.pendingRequest.id,
           expectedRevision: state.pendingRequest.expectedRevision,
+          ...(state.pendingRequest.supersedes
+            ? { supersedes: state.pendingRequest.supersedes }
+            : {}),
         },
       });
       if (!current() || editVersion !== version) return;
@@ -189,12 +215,15 @@ export function createWorkspace() {
   function add(text, { fromVoice = false, append = false } = {}) {
     text = text.trim();
     if (!text) return false;
+    if (text.length > USER_TURN_MAX) {
+      update({ status: "This message is too long. Split it into parts." });
+      return false;
+    }
     if (
-      text.length > 12000 ||
       state.turns.reduce((n, turn) => n + turn.content.length, 0) +
         text.length >
-        40000 ||
-      state.turns.length >= 99
+        MAX_CONVERSATION_CHARS ||
+      state.turns.length >= MAX_TURNS - 1
     ) {
       stop();
       update({
@@ -206,7 +235,7 @@ export function createWorkspace() {
     cancel();
     const turns = [...state.turns];
     if (fromVoice && append && turns.at(-1)?.role === "user") {
-      if (turns.at(-1).content.length + text.length + 1 > 12000) {
+      if (turns.at(-1).content.length + text.length + 1 > USER_TURN_MAX) {
         update({ status: "Send this answer before continuing." });
         return false;
       }
@@ -229,8 +258,16 @@ export function createWorkspace() {
       stop();
       update({ page });
     },
-    newMatter() {
+    newConversation() {
       stop();
+      if (state.turns.length) update({ dialog: "new-conversation" });
+      else actions.confirmNewConversation();
+    },
+    // Delete the previous conversation from the server: nothing else can reach it.
+    confirmNewConversation() {
+      stop();
+      cancel();
+      const previous = state.sessionId;
       version++;
       update({
         ...restoreSession(),
@@ -240,6 +277,10 @@ export function createWorkspace() {
         status: "Tap the orb to speak or type below",
       });
       persist();
+      if (previous)
+        api("/session/" + previous, { method: "DELETE" }).catch(() => {
+          /* Unreachable sessions still expire after the retention period. */
+        });
     },
     resume() {
       update({ page: "conversation" });
@@ -260,7 +301,6 @@ export function createWorkspace() {
       voice.preferenceChanged();
     },
     microphone() {
-      cancel();
       voice.toggle();
     },
     allowVoice() {
@@ -279,6 +319,7 @@ export function createWorkspace() {
       const value = state.conflictAccount;
       if (!value) return;
       stop();
+      cancel();
       if (useSaved) loadSaved(value);
       else {
         update({
@@ -297,7 +338,7 @@ export function createWorkspace() {
     },
     saveCorrection(text) {
       text = text.trim();
-      if (!text || text.length > 12000) return;
+      if (!text || text.length > USER_TURN_MAX) return;
       let seen = -1;
       const index = state.turns.findIndex(
         (turn) => turn.role === "user" && ++seen === state.editIndex,
@@ -315,6 +356,7 @@ export function createWorkspace() {
     },
     deleteMessage(index) {
       stop();
+      cancel();
       const removed = state.turns[index];
       if (!removed) return;
       const turns = state.turns.filter(
@@ -340,6 +382,13 @@ export function createWorkspace() {
     mount() {
       disposed = false;
       const controller = new AbortController();
+      api("/settings", { signal: controller.signal })
+        .then(({ retentionDays }) => {
+          if (!disposed && retentionDays) update({ retentionDays });
+        })
+        .catch(() => {
+          /* The consent text falls back to the default period. */
+        });
       // Recover a reply accepted by the server even if the browser closed before receiving it.
       if (state.sessionId) {
         const target = state.currentWorkingId,
@@ -360,7 +409,7 @@ export function createWorkspace() {
               .filter((turn) => turn.role === "user")
               .map((turn) => turn.content);
             if (JSON.stringify(local) === JSON.stringify(remote))
-              loadSaved(value);
+              loadSaved(value, { sameText: true });
             else
               update({ conflictAccount: value, dialog: "revision-conflict" });
           })
@@ -390,6 +439,7 @@ export function createWorkspace() {
       return () => {
         controller.abort();
         stop();
+        cancel();
         disposed = true;
         window.removeEventListener("beforeunload", beforeUnload);
         window.removeEventListener("pagehide", stop);
