@@ -1,12 +1,20 @@
 /** Browser regressions for conversation-only typed and voice chat. */
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 process.env.ADVDESK_CONVERSATION_PORT = "3019";
 process.env.ADVDESK_INTAKE_DATABASE = ":memory:";
 const { createApp } = await import("../../backend/app.js");
 const app = await createApp();
-let failNext = false;
+let failNext = false,
+  slowNext = false;
 app.locals.converse = async () => {
+  if (slowNext) {
+    slowNext = false;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    return { reply: "Reply that arrived after the reload." };
+  }
   if (failNext) {
     failNext = false;
     throw new Error("Fictional service failure");
@@ -121,6 +129,26 @@ try {
   );
   await page.locator("#retry-ai").waitFor({ state: "hidden" });
 
+  // Reloading while a reply is being prepared still shows that reply afterwards.
+  slowNext = true;
+  await page.locator("#message").fill("Question just before a reload");
+  const sent = page.waitForRequest(
+    (r) => r.url().endsWith("/api/conversation") && r.method() === "POST",
+  );
+  await page.locator("#message-form").evaluate((form) => form.requestSubmit());
+  await sent;
+  await page.reload();
+  await page.waitForFunction(() =>
+    document
+      .querySelector("#chat")
+      .textContent.includes("Reply that arrived after the reload."),
+  );
+  await page.waitForFunction(
+    () =>
+      JSON.parse(sessionStorage.getItem("advdesk-conversation"))
+        .serverRevision === 5,
+  );
+
   // Another tab changes the revision: retain both versions until the user chooses.
   await page.evaluate(async () => {
     const saved = JSON.parse(sessionStorage.getItem("advdesk-conversation"));
@@ -148,7 +176,7 @@ try {
   await page.waitForFunction(
     () =>
       JSON.parse(sessionStorage.getItem("advdesk-conversation"))
-        .serverRevision === 5,
+        .serverRevision === 6,
   );
   assert.match(await page.locator("#chat").innerText(), /another tab/);
   assert.equal(
@@ -159,7 +187,7 @@ try {
   await page.locator("#resume-conversation").click();
   assert.equal(await page.locator("#conversation").isVisible(), true);
   await page.screenshot({
-    path: "/private/tmp/advdesk-conversation-only.png",
+    path: join(tmpdir(), "advdesk-conversation-only.png"),
     fullPage: true,
   });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -171,9 +199,40 @@ try {
   );
   assert.equal(await page.locator("#message").isVisible(), true);
   await page.screenshot({
-    path: "/private/tmp/advdesk-conversation-only-mobile.png",
+    path: join(tmpdir(), "advdesk-conversation-only-mobile.png"),
     fullPage: true,
   });
+  // Starting a new conversation asks first, then deletes the old one on the server.
+  const previousId = await page.evaluate(
+    () => JSON.parse(sessionStorage.getItem("advdesk-conversation")).sessionId,
+  );
+  await page.locator("#back").click();
+  await page.locator("#new-matter").click();
+  await page.locator("#new-conversation").waitFor({ state: "visible" });
+  await page.locator("#new-conversation-cancel").click();
+  assert.equal(
+    (
+      await context.request.get(
+        `http://127.0.0.1:3019/api/conversation/session/${previousId}`,
+      )
+    ).status(),
+    200,
+  );
+  await page.locator("#new-matter").click();
+  const deleted = page.waitForResponse(
+    (r) => r.request().method() === "DELETE",
+  );
+  await page.locator("#new-conversation-confirm").click();
+  assert.equal((await deleted).status(), 204);
+  assert.equal(await page.locator(".turn.user").count(), 0);
+  assert.equal(
+    (
+      await context.request.get(
+        `http://127.0.0.1:3019/api/conversation/session/${previousId}`,
+      )
+    ).status(),
+    410,
+  );
   const voiceContext = await browser.newContext();
   await voiceContext.addInitScript(() => {
     localStorage.setItem(

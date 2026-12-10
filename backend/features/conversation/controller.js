@@ -1,7 +1,8 @@
 /**
- * Conversation-only HTTP API: create/resume a session and send a chat turn.
+ * Conversation-only HTTP API: create, resume and delete a session, and send a chat turn.
  * Persist accepted text before inference so retries and server restarts do not
- * lose it. Revision checks prevent stale tabs from overwriting newer messages.
+ * lose it. Revision checks prevent stale tabs from overwriting newer messages,
+ * and assistant turns are accepted only if this server generated them.
  */
 import { Router } from "express";
 import { randomUUID, createHash } from "node:crypto";
@@ -13,30 +14,52 @@ import {
 } from "./conversation.js";
 import { conversationFailure } from "./errors.js";
 
+const DAY = 86400000;
+const IDLE_CACHE_MS = 10 * 60000;
+const MAX_REPLY_HASHES = 2000;
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const sha256 = (text) => createHash("sha256").update(text).digest("hex");
+const httpError = (status, message, extra = {}) =>
+  Object.assign(new Error(message), { status, ...extra });
+
+export function retentionDays() {
+  const days = Number(process.env.ADVDESK_INTAKE_RETENTION_DAYS || 30);
+  if (!Number.isInteger(days) || days < 1 || days > 90)
+    throw new Error("Conversation retention must be between 1 and 90 days");
+  return days;
+}
+
 export function createConversationController(app) {
   const router = Router();
+  // Sessions in use stay in memory so concurrent requests share one object and
+  // one lock. Idle entries are dropped by the pruning timer.
   const sessions = new Map();
   app.locals.converse = converse;
-  app.locals.sessionStore = createSessionStore();
-  const retention =
-    Number(process.env.ADVDESK_INTAKE_RETENTION_DAYS || 30) * 86400000;
-  if (
-    !Number.isFinite(retention) ||
-    retention < 86400000 ||
-    retention > 90 * 86400000
-  )
-    throw new Error("Conversation retention must be between 1 and 90 days");
-  const persist = (session) => app.locals.sessionStore.save(session);
+  const store = (app.locals.sessionStore = createSessionStore());
+  const days = retentionDays();
+  // Expiry slides forward on every save, so an active conversation never expires mid-use.
+  const persist = (value) => {
+    value.expires = Date.now() + days * DAY;
+    store.save(value);
+  };
+
   function session(id) {
-    const value = sessions.get(id) || app.locals.sessionStore.get(id);
+    let value = sessions.get(id);
+    if (!value) {
+      value = uuid.test(id) ? store.get(id) : undefined;
+      if (value) upgrade(value);
+    }
     if (!value || Date.now() > value.expires)
-      throw Object.assign(
-        new Error(
-          "Conversation expired. Your browser text is retained; start a new session to continue.",
-        ),
-        { status: 410 },
+      throw httpError(
+        410,
+        "Conversation expired. Your browser text is retained; start a new session to continue.",
       );
+    value.lastUsed = Date.now();
     sessions.set(id, value);
+    return value;
+  }
+  // Bring stored sessions up to date in memory; the next accepted turn persists it.
+  function upgrade(value) {
     if (value.engineVersion !== CONVERSATION_VERSION) {
       // Keep historical text/files in storage, but never replay an old intake result.
       value.engineVersion = CONVERSATION_VERSION;
@@ -44,34 +67,46 @@ export function createConversationController(app) {
       value.draft = null;
       value.completedRequest = null;
       value.requestLedger = {};
-      persist(value);
     }
-    return value;
+    // Sessions saved before reply tracking: trust the replies they already hold.
+    if (!Array.isArray(value.replyHashes))
+      value.replyHashes = [
+        ...(value.turns || [])
+          .filter((t) => t.role === "assistant")
+          .map((t) => sha256(t.content)),
+        ...(value.draft?.reply ? [sha256(value.draft.reply)] : []),
+      ];
   }
+
+  router.get("/settings", (_req, res) => res.json({ retentionDays: days }));
+
   router.post("/session", (_req, res) => {
     const value = {
       id: randomUUID(),
       created: Date.now(),
-      expires: Date.now() + retention,
       revision: 0,
       engineVersion: CONVERSATION_VERSION,
       turns: [],
       files: [],
+      replyHashes: [],
+      lastUsed: Date.now(),
     };
-    sessions.set(value.id, value);
     persist(value);
+    sessions.set(value.id, value);
     res.json({
       sessionId: value.id,
       revision: value.revision,
       expiresAt: value.expires,
     });
   });
+
   router.get("/session/:id", (req, res) => {
     try {
       const value = session(req.params.id);
       res.json({
         turns: value.turns || [],
         reply: value.draft?.reply || null,
+        pending: Boolean(value.running),
         revision: value.revision,
         expiresAt: value.expires,
       });
@@ -79,103 +114,186 @@ export function createConversationController(app) {
       res.status(error.status || 500).json({ error: error.message });
     }
   });
+
+  // "New conversation" removes the previous one; nothing else can reach it.
+  router.delete("/session/:id", async (req, res) => {
+    const id = req.params.id;
+    if (!uuid.test(id)) return res.sendStatus(404);
+    const running = sessions.get(id)?.running;
+    sessions.delete(id);
+    if (running) {
+      running.cancellation.abort();
+      await running.promise.catch(() => {});
+    }
+    store.delete(id);
+    res.sendStatus(204);
+  });
+
   router.post("/", async (req, res) => {
-    let value,
-      ownsLock = false;
+    const fail = (error) => {
+      if (res.headersSent || res.destroyed) return;
+      if (error.status)
+        return res.status(error.status).json({
+          error: error.message,
+          code: error.code,
+          revision: error.revision,
+        });
+      console.error(
+        "Conversation reply failed:",
+        error.code || error.name,
+        error.message,
+      );
+      res.status(503).json(conversationFailure(error));
+    };
+    const send = (body) => {
+      if (!res.headersSent && !res.destroyed) res.json(body);
+    };
     try {
       const parsed = conversationInput.safeParse(req.body);
       if (!parsed.success)
-        return res.status(400).json({
-          error:
-            "Conversation input is invalid or too long. Your text is retained.",
-        });
+        throw httpError(
+          400,
+          "Conversation input is invalid or too long. Your text is retained.",
+        );
       const input = parsed.data;
-      value = session(input.sessionId);
-      const fingerprint = createHash("sha256")
-        .update(JSON.stringify(input.turns))
-        .digest("hex");
+      const value = session(input.sessionId);
+      const fingerprint = sha256(JSON.stringify(input.turns));
       const recorded = value.requestLedger?.[input.requestId];
       if (
         recorded &&
         (recorded.fingerprint !== fingerprint ||
           recorded.revision !== value.revision)
       )
-        return res.status(409).json({
-          error: "This request ID belongs to different or older text.",
-          code: "REQUEST_REUSED",
-          revision: value.revision,
-        });
+        throw httpError(
+          409,
+          "This request ID belongs to different or older text.",
+          {
+            code: "REQUEST_REUSED",
+            revision: value.revision,
+          },
+        );
       // An identical retry returns the same answer, without a second model call.
       if (value.completedRequest?.id === input.requestId)
-        return res.json(value.completedRequest.response);
-      if (value.inFlight)
-        return res.status(409).json({
-          error: "A response is already being prepared.",
-          code: "TURN_BUSY",
-          revision: value.revision,
-        });
-      if (!recorded && input.expectedRevision !== value.revision)
-        return res.status(409).json({
-          error:
-            "This conversation changed elsewhere. Compare the saved text before continuing.",
-          code: "REVISION_CONFLICT",
-          revision: value.revision,
-        });
-      if (!recorded && Object.keys(value.requestLedger || {}).length >= 1000)
-        return res
-          .status(413)
-          .json({ error: "Start a new conversation to continue." });
-      value.inFlight = true;
-      ownsLock = true;
-      const cancellation = new AbortController();
-      value.cancellation = cancellation;
-      res.on("close", () => {
-        if (!res.writableEnded) cancellation.abort();
-      });
+        return send(value.completedRequest.response);
+      // The same request is still running (for example after a reload): wait for it.
+      if (value.running?.id === input.requestId)
+        return send(await value.running.promise);
+      // The browser abandoned its latest unanswered request and sent a new one.
+      const superseding =
+        !recorded &&
+        Boolean(input.supersedes) &&
+        value.requestLedger?.[input.supersedes]?.revision === value.revision;
+      if (value.running) {
+        if (!superseding)
+          throw httpError(409, "A response is already being prepared.", {
+            code: "TURN_BUSY",
+            revision: value.revision,
+          });
+        value.running.cancellation.abort();
+        await value.running.promise.catch(() => {});
+        if (value.running)
+          throw httpError(409, "A response is already being prepared.", {
+            code: "TURN_BUSY",
+            revision: value.revision,
+          });
+      }
+      if (
+        !recorded &&
+        !superseding &&
+        input.expectedRevision !== value.revision
+      )
+        throw httpError(
+          409,
+          "This conversation changed elsewhere. Compare the saved text before continuing.",
+          { code: "REVISION_CONFLICT", revision: value.revision },
+        );
+      const known = new Set(value.replyHashes);
+      const unknown = input.turns
+        .filter((t) => t.role === "assistant")
+        .map((t) => sha256(t.content))
+        .filter((hash) => !known.has(hash));
+      if (unknown.length) {
+        // A fresh session may continue an expired one from the browser's copy.
+        // Those replies are recorded as imported rather than generated here.
+        if (value.revision !== 0 || value.turns?.length)
+          throw httpError(
+            400,
+            "The conversation contains an assistant reply this app did not write.",
+            { code: "UNKNOWN_REPLY" },
+          );
+        value.importedReplyHashes = unknown;
+        value.replyHashes = [...value.replyHashes, ...unknown];
+      }
+
       value.turns = input.turns;
       value.draft = null;
       if (!recorded) value.revision++;
-      value.requestLedger = {
-        ...value.requestLedger,
-        [input.requestId]: { fingerprint, revision: value.revision },
+      // Requests for older revisions can never be replayed, so keep only current ones.
+      value.requestLedger = Object.fromEntries(
+        Object.entries(value.requestLedger || {}).filter(
+          ([, entry]) => entry.revision === value.revision,
+        ),
+      );
+      value.requestLedger[input.requestId] = {
+        fingerprint,
+        revision: value.revision,
       };
       persist(value);
+
+      // The reply is produced even if the browser disconnects, so a reload can
+      // collect it. Only a superseding request, a delete or shutdown cancels it.
+      const cancellation = new AbortController();
       const transport = (url, init) =>
         fetch(url, {
           ...init,
-          signal: AbortSignal.any([init.signal, cancellation.signal]),
+          signal: init?.signal
+            ? AbortSignal.any([init.signal, cancellation.signal])
+            : cancellation.signal,
         });
-      const result = await app.locals.converse(input, transport);
-      if (cancellation.signal.aborted) return;
-      const response = {
-        reply: result.reply,
-        stage: "conversation",
-        revision: value.revision,
-      };
-      value.draft = { reply: result.reply };
-      value.completedRequest = { id: input.requestId, response };
-      persist(value);
-      res.json(response);
+      const running = { id: input.requestId, cancellation };
+      value.running = running;
+      running.promise = (async () => {
+        try {
+          const result = await app.locals.converse(input, transport);
+          if (cancellation.signal.aborted)
+            throw Object.assign(new Error("Reply cancelled"), {
+              name: "AbortError",
+            });
+          const response = {
+            reply: result.reply,
+            truncated: Boolean(result.truncated),
+            stage: "conversation",
+            revision: value.revision,
+          };
+          value.draft = { reply: result.reply };
+          value.completedRequest = { id: input.requestId, response };
+          value.replyHashes = [
+            ...value.replyHashes,
+            sha256(result.reply),
+          ].slice(-MAX_REPLY_HASHES);
+          if (sessions.get(value.id) === value) persist(value);
+          return response;
+        } finally {
+          // Release before waiters resume; a rejected request never holds this lock.
+          if (value.running === running) value.running = null;
+        }
+      })();
+      send(await running.promise);
     } catch (error) {
-      if (res.destroyed) return;
-      const failure = error.status
-        ? { error: error.message }
-        : conversationFailure(error);
-      res.status(error.status || 503).json(failure);
-    } finally {
-      // A rejected concurrent request must never release the active request's lock.
-      if (ownsLock) {
-        value.inFlight = false;
-        delete value.cancellation;
-      }
+      fail(error);
     }
   });
-  app.locals.sessionStore.prune();
+
+  store.prune();
   const pruning = setInterval(() => {
-    app.locals.sessionStore.prune();
+    store.prune();
+    const now = Date.now();
     for (const [id, value] of sessions)
-      if (Date.now() > value.expires) {
-        value.cancellation?.abort();
+      if (
+        now > value.expires ||
+        (!value.running && now - value.lastUsed > IDLE_CACHE_MS)
+      ) {
+        value.running?.cancellation.abort();
         sessions.delete(id);
       }
   }, 60000).unref();
@@ -183,8 +301,9 @@ export function createConversationController(app) {
     router,
     close() {
       clearInterval(pruning);
-      for (const value of sessions.values()) value.cancellation?.abort();
-      app.locals.sessionStore.close();
+      for (const value of sessions.values())
+        value.running?.cancellation.abort();
+      store.close();
     },
   };
 }

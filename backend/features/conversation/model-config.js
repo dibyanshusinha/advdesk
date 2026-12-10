@@ -1,22 +1,55 @@
 /**
- * Resolve configured text model ID and the OmniRoute endpoint.
- * Upstream provider selection and credentials belong to the gateway, not the browser.
+ * Resolve which model answers and how to reach it. Credentials stay on the server.
+ * The default is Claude through the Anthropic API; any OpenAI-compatible endpoint
+ * (OpenAI, a local Ollama or LM Studio, OpenRouter, a company gateway) also works.
  */
-// All inference goes through OmniRoute; upstream selection belongs to the gateway.
-export function chatModel() {
-  const model = process.env.ADVDESK_OMNIROUTE_MODEL?.trim();
-  if (!model)
-    throw Object.assign(
-      new Error("ADVDESK_OMNIROUTE_MODEL is not configured"),
-      { code: "MODEL_CONFIG_ERROR" },
+const configError = (message) =>
+  Object.assign(new Error(message), { code: "MODEL_CONFIG_ERROR" });
+
+export const PROVIDERS = ["anthropic", "openai-compatible"];
+export const DEFAULT_CLAUDE_MODEL = "claude-opus-5-5";
+
+export function modelProvider() {
+  const provider = (process.env.ADVDESK_MODEL_PROVIDER || "anthropic")
+    .trim()
+    .toLowerCase();
+  if (!PROVIDERS.includes(provider))
+    throw configError(
+      `ADVDESK_MODEL_PROVIDER must be one of: ${PROVIDERS.join(", ")}`,
     );
-  return model;
+  return provider;
 }
+
+export function chatModel() {
+  const provider = modelProvider();
+  const model = process.env.ADVDESK_MODEL?.trim();
+  if (model) return model;
+  if (provider === "anthropic") return DEFAULT_CLAUDE_MODEL;
+  throw configError("ADVDESK_MODEL is not configured");
+}
+
+/** Reasoning effort for Claude models that support it (low, medium, high, xhigh, max). */
+export function claudeEffort(model) {
+  const configured = process.env.ADVDESK_MODEL_EFFORT?.trim();
+  if (configured) return configured;
+  // Current Claude models accept effort; "medium" suits conversational replies.
+  return /^claude-(opus-5|sonnet-5|haiku-5|fable|mythos)/.test(model)
+    ? "medium"
+    : undefined;
+}
+
 export function completionUrl() {
-  const base = new URL(
-    process.env.ADVDESK_OMNIROUTE_BASE_URL?.trim() ||
-      "http://127.0.0.1:20128/v1",
-  );
+  const raw = process.env.ADVDESK_OPENAI_BASE_URL?.trim();
+  if (!raw)
+    throw configError(
+      "ADVDESK_OPENAI_BASE_URL is required for the openai-compatible provider",
+    );
+  let base;
+  try {
+    base = new URL(raw);
+  } catch {
+    throw configError("Invalid ADVDESK_OPENAI_BASE_URL");
+  }
   if (
     !["http:", "https:"].includes(base.protocol) ||
     base.username ||
@@ -24,8 +57,6 @@ export function completionUrl() {
     base.search ||
     base.hash
   )
-    throw Object.assign(new Error("Invalid OmniRoute base URL"), {
-      code: "MODEL_CONFIG_ERROR",
-    });
+    throw configError("Invalid ADVDESK_OPENAI_BASE_URL");
   return `${base.href.replace(/\/+$/, "")}/chat/completions`;
 }

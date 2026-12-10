@@ -106,3 +106,24 @@ test("legacy intake memory and history remain readable after restart", async () 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("appended turns do not copy the transcript; edits keep the full prior version", () => {
+  const store = createSessionStore(":memory:");
+  const base = { id: "growth", expires: Date.now() + 10000, files: [] };
+  const turns = [];
+  for (let revision = 1; revision <= 20; revision++) {
+    turns.push({ role: "user", content: `Message ${revision}` });
+    store.save({ ...base, revision, turns: [...turns] });
+  }
+  assert.equal(store.history("growth").length, 1);
+  store.save({
+    ...base,
+    revision: 21,
+    turns: [{ role: "user", content: "Rewritten" }],
+  });
+  const history = store.history("growth");
+  assert.equal(history.length, 3);
+  assert.equal(history[1].turns.length, 20);
+  assert.equal(history[2].turns[0].content, "Rewritten");
+  store.close();
+});

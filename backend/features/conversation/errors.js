@@ -5,11 +5,11 @@
 export function conversationFailure(error) {
   const providerErrors = {
     MODEL_CONFIG_ERROR:
-      "Configure the OmniRoute model and endpoint on the server.",
+      "Configure the model provider and model on the server (see env/.env.example).",
     MODEL_AUTH_ERROR:
       "The model API key is missing or was rejected. Check the server configuration.",
     MODEL_QUOTA_EXHAUSTED:
-      "OmniRoute reported exhausted credits. Check the gateway account and routing settings.",
+      "The model provider reports exhausted credits or a billing problem. Check the account.",
     MODEL_RATE_LIMIT:
       "The model provider is rate limiting requests. Wait briefly before retrying.",
     MODEL_NOT_FOUND:
@@ -42,12 +42,6 @@ export function conversationFailure(error) {
       code: "MODEL_OUTPUT_INVALID",
       error:
         "The model returned an unusable answer. Your text is retained; retry this turn.",
-    };
-  if (/model is not installed/.test(error.message))
-    return {
-      code: "MODEL_REQUEST_FAILED",
-      error:
-        "The model rejected the model request. Check that the configured model is available, then retry.",
     };
   return {
     code: "CONNECTION_FAILED",

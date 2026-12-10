@@ -2,7 +2,7 @@
  * SQLite storage for resumable working sessions and original transcript revisions.
  * Session JSON is private runtime data, never a static asset.
  * Legacy upload bytes remain readable for old stored sessions; new sessions have no uploads.
- * Each save writes state and transcript history together in one transaction.
+ * Each save writes state and, after an edit, a transcript snapshot in one transaction.
  */
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, chmodSync } from "node:fs";
@@ -30,6 +30,21 @@ export function createSessionStore(
   const history = db.prepare(
     "INSERT OR IGNORE INTO intake_history(session_id, revision, recorded_at, turns) VALUES (?, ?, ?, ?)",
   );
+  const snapshot = db.prepare(
+    "INSERT OR REPLACE INTO intake_history(session_id, revision, recorded_at, turns) VALUES (?, ?, ?, ?)",
+  );
+  const hasHistory = db.prepare(
+    "SELECT 1 FROM intake_history WHERE session_id = ? LIMIT 1",
+  );
+  const stored = db.prepare("SELECT state FROM intake_sessions WHERE id = ?");
+  // A transcript that only grew needs no new snapshot: the current state holds it.
+  // Snapshots are kept when earlier text was edited or deleted.
+  const extends_ = (previous, turns) =>
+    previous.length <= turns.length &&
+    previous.every(
+      (turn, i) =>
+        turn.role === turns[i].role && turn.content === turns[i].content,
+    );
   return {
     get(id) {
       const row = get.get(id, Date.now());
@@ -41,24 +56,27 @@ export function createSessionStore(
       }));
       return s;
     },
-    // In-flight cancellation/locks belong to this process and cannot be resumed.
     // Encode upload bytes for JSON storage; get() restores them to Buffers.
     save(s) {
-      const { cancellation, inFlight, ...state } = s;
+      // Locks, timers and cache bookkeeping belong to this process only.
+      const { cancellation, inFlight, running, lastUsed, ...state } = s;
       state.files = s.files.map(({ buffer, bytes, ...f }) => ({
         ...f,
         bytes: buffer.toString("base64"),
       }));
       db.exec("BEGIN IMMEDIATE");
       try {
+        const now = new Date().toISOString();
+        const before = stored.get(s.id);
         put.run(s.id, s.expires, JSON.stringify(state));
-        if (s.turns)
-          history.run(
-            s.id,
-            s.revision,
-            new Date().toISOString(),
-            JSON.stringify(s.turns),
-          );
+        const prior = before ? JSON.parse(before.state) : null;
+        const edited =
+          prior?.turns?.length && !extends_(prior.turns, s.turns || []);
+        // Keep the full transcript as it stood before an edit or deletion.
+        if (edited)
+          snapshot.run(s.id, prior.revision, now, JSON.stringify(prior.turns));
+        if (s.turns?.length && (edited || !hasHistory.get(s.id)))
+          history.run(s.id, s.revision, now, JSON.stringify(s.turns));
         db.exec("COMMIT");
       } catch (error) {
         db.exec("ROLLBACK");

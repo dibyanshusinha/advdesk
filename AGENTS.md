@@ -2,16 +2,16 @@
 
 ## Project Structure & Module Organization
 
-AdvDesk is a local voice and text matter-intake preview built with Node.js and Express. The React frontend is bundled with Vite into `frontend/dist/` and served by Express.
+AdvDesk is a local, single-user voice and text legal-support chat built with Node.js and Express. Replies come from Claude through the Anthropic SDK by default, or from any OpenAI-compatible endpoint. The React frontend is bundled with Vite into `frontend/dist/` and served by Express.
 
 - `backend/server.js`: server startup; `backend/app.js` composes middleware and routes.
-- `backend/features/conversation/`: interview logic, provider adapters, evidence validation, and matter storage.
+- `backend/features/conversation/`: session API (`controller.js`), conversation turn and limits (`conversation.js`), reply policy (`reply-prompt.md`), model settings and adapters (`model-config.js`, `model-provider.js`).
 - `backend/tests/`: regression tests and fixtures.
 - `db/intake-sessions.js`: SQLite session persistence; `db/data/` holds private runtime data.
-- `backend/scripts/`: validation, development and interview evaluation tooling.
+- `backend/scripts/`: build-time syntax check, development launcher and the optional live model check.
 - `frontend/tests/`: browser checks; `db/tests/`: database regression tests.
 - `docs/architecture/`: implementation specifications.
-- `docs/plans/`: product plans, interface references, and preview documentation.
+- `docs/plans/`: historical product plans; they do not describe the current app.
 - `env/.env.example`: supported configuration settings.
 
 ## Build, Test, and Development Commands
@@ -24,6 +24,7 @@ Use Node.js 24.13+ and npm.
 - `npm run build`: validate server/module syntax and bundle React with Vite.
 - `npm test`: run conversation and API regressions; requires local socket access.
 - `npm run test:e2e`: run isolated browser regressions using Chrome on port 3019.
+- `npm run lint`: ESLint for all code plus a Prettier check (CI runs it).
 - `npm run format`: apply Prettier to backend, frontend source/tests and database modules.
 
 ## Coding Style & Naming Conventions
@@ -32,12 +33,12 @@ Use ES modules with explicit file extensions in relative imports. Follow existin
 
 ## Testing Guidelines
 
-Tests use `node:test`, strict assertions, and Supertest for API checks. Name regression files `backend/tests/conversation-*.test.js` and describe observable behavior in test names. Mock model responses; the test bootstrap selects Ollama to avoid hosted API usage. Add regressions for changed behavior and run build and unit/API checks before submitting. Run browser checks for interface or intake-flow changes. No numeric coverage threshold is configured.
+Tests use `node:test`, strict assertions, and Supertest for API checks. Name regression files `backend/tests/conversation-*.test.js` and describe observable behavior in test names. Mock model responses: `backend/tests/model-test-environment.js` sets a dummy Claude key and tests inject a fake `fetch`, so no hosted API is called. Add regressions for changed behavior and run build and unit/API checks before submitting. Run browser checks for interface or intake-flow changes. No numeric coverage threshold is configured.
 
 ## Commit & Pull Request Guidelines
 
-History currently contains one descriptive initial commit; no formal commit convention is established. Use concise, imperative subjects describing the change. Pull requests should explain the problem, resulting behavior, validation performed, and relevant issues. Include screenshots for interface changes and call out configuration or persistence changes.
+No formal commit convention is established. Use concise, imperative subjects describing the change. Pull requests should explain the problem, resulting behavior, validation performed, and relevant issues. Include screenshots for interface changes and call out configuration or persistence changes.
 
 ## Security & Configuration
 
-Copy `env/.env.example` to `env/.env`; keep API keys on the backend. Never commit secrets, uploaded evidence, or runtime databases, and never publicly serve `db/`. Preserve loopback access restrictions and explicit user review before final saving.
+Copy `env/.env.example` to `env/.env`; keep API keys on the backend. Never commit secrets, uploaded evidence, or runtime databases, and never publicly serve `db/`. Preserve the loopback host/origin checks and the rule that the server only accepts assistant replies it generated.

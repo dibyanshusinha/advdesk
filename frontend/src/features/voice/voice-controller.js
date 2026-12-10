@@ -5,6 +5,9 @@
  */
 import { intro } from "../workspace/session.js";
 
+// Follow the browser's language; fall back to Indian English.
+const speechLanguage = () => navigator.language || "en-IN";
+
 // Browser resources live outside render state; every callback checks session ownership.
 export function createVoiceController({ get, update, add, respond }) {
   let recognition,
@@ -73,7 +76,7 @@ export function createVoiceController({ get, update, add, respond }) {
         return;
       }
       const utterance = new SpeechSynthesisUtterance(chunks[index]);
-      utterance.lang = "en-IN";
+      utterance.lang = speechLanguage();
       utterance.rate = 0.95;
       utterance.onend = () => play(index + 1);
       utterance.onerror = () => {
@@ -104,7 +107,7 @@ export function createVoiceController({ get, update, add, respond }) {
     }
     if (listening) return;
     recognition = new Recognition();
-    recognition.lang = "en-IN";
+    recognition.lang = speechLanguage();
     recognition.continuous = true;
     recognition.interimResults = true;
     const current = recognition,
@@ -201,6 +204,11 @@ export function createVoiceController({ get, update, add, respond }) {
     },
     allow() {
       update({ voiceConsent: true, dialog: null });
+      try {
+        localStorage.setItem("advdesk-voice-consent", "true");
+      } catch {
+        /* Consent is asked again next time if storage is unavailable. */
+      }
       active = true;
       speak(intro);
     },
