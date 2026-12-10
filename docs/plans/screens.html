@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Iris — Voice Intake</title>
+    <style>
+        :root {
+            color-scheme: dark;
+            --violet: #7868ff;
+            --blue: #3375ff;
+            --ink: #05032b
+        }
+
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: #1e1e1e;
+            color: #eee;
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif
+        }
+
+        .showcase {
+            max-width: 1100px;
+            min-height: 100vh;
+            margin: auto;
+            padding: 44px 36px;
+            display: grid;
+            grid-template-columns: 240px 240px 300px;
+            justify-content: space-between;
+            gap: 30px
+        }
+
+        .heading {
+            font-size: 21px;
+            color: #bd8dea;
+            font-weight: 500;
+            margin: 0 0 15px;
+            display: flex;
+            gap: 10px;
+            align-items: center
+        }
+
+        .diamond {
+            font-size: 23px;
+            color: #c696f8
+        }
+
+        .outline {
+            border: 1px dashed #8248c7;
+            border-radius: 5px
+        }
+
+        .line-demo {
+            height: 96px;
+            display: grid;
+            place-items: center;
+            overflow: hidden
+        }
+
+        .line-demo svg {
+            width: 94%;
+            height: 80%
+        }
+
+        .orb-states {
+            min-height: 1250px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-around;
+            align-items: center;
+            padding: 12px
+        }
+
+        .orb {
+            width: 210px;
+            aspect-ratio: 1;
+            position: relative;
+            border-radius: 50%;
+            overflow: hidden;
+            isolation: isolate;
+            background: radial-gradient(ellipse at 39% 20%, #3e39a4 0%, #13125f 43%, #07052e 76%);
+            box-shadow: inset 0 2px 12px #a29aff, inset 0 -9px 22px #15135f, 0 0 9px #5448e6, 0 0 2px 1px #938aff;
+            flex-shrink: 0
+        }
+
+        .orb:before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background: radial-gradient(ellipse at 50% 90%, transparent 48%, rgba(137, 124, 255, .55) 92%, transparent 100%);
+            pointer-events: none;
+            z-index: 3
+        }
+
+        .orb:after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            box-shadow: inset 0 0 24px 5px rgba(119, 104, 255, .4);
+            pointer-events: none;
+            z-index: 4
+        }
+
+        .wave-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            filter: drop-shadow(0 0 6px #746aff)
+        }
+
+        .phone-column>h2 {
+            font-size: 21px;
+            font-weight: 400;
+            color: #858585;
+            margin: 0 0 14px
+        }
+
+        .phone {
+            height: 630px;
+            width: 290px;
+            border-radius: 32px;
+            overflow: hidden;
+            position: relative;
+            background: linear-gradient(160deg, #030327, #060039 58%, #10004c);
+            box-shadow: 0 12px 40px #0003
+        }
+
+        .top-lines {
+            position: absolute;
+            inset: -70px -90px auto 25px;
+            height: 190px;
+            transform: rotate(-12deg);
+            pointer-events: none
+        }
+
+        .top-lines i {
+            position: absolute;
+            inset: calc(var(--n)*12px);
+            border: 1px solid rgba(199, 182, 255, .2);
+            border-radius: 45%
+        }
+
+        .status {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 24px 0;
+            font-size: 11px;
+            font-weight: 700;
+            position: relative;
+            z-index: 2
+        }
+
+        .signals {
+            display: flex;
+            align-items: center;
+            gap: 4px
+        }
+
+        .signals svg {
+            width: 35px;
+            height: 13px
+        }
+
+        .toolbar {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 24px 14px 0
+        }
+
+        .toolbar strong {
+            font-size: 16px
+        }
+
+        .round {
+            height: 37px;
+            width: 37px;
+            background: #22215b;
+            border: 0;
+            border-radius: 50%;
+            color: white;
+            display: grid;
+            place-items: center;
+            cursor: pointer;
+            font-size: 24px
+        }
+
+        .round:hover {
+            background: #373582
+        }
+
+        .greeting {
+            text-align: center;
+            position: relative;
+            z-index: 2;
+            margin-top: 26px;
+            font-size: 13px
+        }
+
+        .greeting strong {
+            display: block;
+            font-size: 17px;
+            margin-top: 9px;
+            font-weight: 600
+        }
+
+        .main-orb {
+            width: 205px;
+            position: relative;
+            margin: 30px auto 0;
+            transition: transform .25s
+        }
+
+        .main-orb:hover {
+            transform: scale(1.035)
+        }
+
+        .transcript {
+            margin: 32px 33px 0;
+            min-height: 65px;
+            font-size: 19px;
+            line-height: 1.27;
+            letter-spacing: -.55px
+        }
+
+        .transcript .muted {
+            color: #74718f
+        }
+
+        .controls {
+            position: absolute;
+            bottom: 23px;
+            left: 0;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-evenly
+        }
+
+        .small-button {
+            width: 37px;
+            height: 37px;
+            border-radius: 50%;
+            border: 0;
+            background: linear-gradient(145deg, #6e286f, #632364);
+            display: grid;
+            place-items: center;
+            color: white;
+            cursor: pointer
+        }
+
+        .small-button.close {
+            background: linear-gradient(135deg, #ac2874, #81318d)
+        }
+
+        .mic-halo {
+            width: 116px;
+            height: 116px;
+            border: 1px solid #11145d;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            background: #070d49;
+            box-shadow: inset 0 0 0 12px #09104b
+        }
+
+        .mic {
+            height: 73px;
+            width: 73px;
+            display: grid;
+            place-items: center;
+            border: 0;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #139dce, #6cd6e7);
+            color: white;
+            cursor: pointer;
+            box-shadow: 0 0 18px #168acb66
+        }
+
+        .mic[aria-pressed="true"] {
+            animation: pulse 1.4s infinite
+        }
+
+        .mic svg {
+            width: 29px;
+            height: 29px
+        }
+
+        @keyframes pulse {
+            50% {
+                box-shadow: 0 0 0 9px #279add33, 0 0 25px #41b9ef
+            }
+        }
+
+        .keyboard-panel {
+            display: none;
+            position: absolute;
+            bottom: 0;
+            inset-inline: 0;
+            background: #151142;
+            padding: 18px;
+            border-radius: 22px 22px 0 0;
+            z-index: 5
+        }
+
+        .keyboard-panel.open {
+            display: block
+        }
+
+        .keyboard-panel input {
+            width: 100%;
+            background: #08052c;
+            border: 1px solid #7a6bd4;
+            border-radius: 12px;
+            padding: 12px;
+            color: white
+        }
+
+        .keyboard-panel button {
+            margin-top: 10px;
+            background: #4d3cac;
+            color: white;
+            border: 0;
+            padding: 9px 15px;
+            border-radius: 9px;
+            cursor: pointer
+        }
+
+        @media(max-width:830px) {
+            .showcase {
+                grid-template-columns: 1fr;
+                justify-items: center;
+                padding: 24px 14px
+            }
+
+            .line-column,
+            .animation-column {
+                display: none
+            }
+
+            .phone-column>h2 {
+                display: none
+            }
+        }
+
+        @media(prefers-reduced-motion:reduce) {
+            .mic[aria-pressed="true"] {
+                animation: none
+            }
+        }
+
+        /* Screen 2 is isolated so the original screen keeps its styling. */
+        .showcase { grid-template-columns: 240px 320px; justify-content: start; gap: 90px; }
+        .voice-phone { width:320px; height:740px; }
+        .voice-phone .toolbar { padding-top:20px; }
+        .voice-phone .toolbar strong { font-size:15px; }
+        .voice-phone .top-lines { opacity:.55; }
+        .v-intro { position:relative; text-align:center; margin:19px 20px 0; }
+        .v-intro h3 { font-size:19px; margin:0 0 7px; font-weight:500; }
+        .v-muted { color:#b7b3d2; font-size:11px; line-height:1.6; }
+        .voice-phone .main-orb { width:126px; margin:18px auto 10px; }
+        .v-state { text-align:center; font-size:11px; color:#a5ddec; margin-bottom:17px; }
+        .v-chat { height:235px; overflow:auto; padding:0 20px; scrollbar-width:thin; scrollbar-color:#514582 transparent; }
+        .v-turn { margin:0 0 16px; font-size:12px; line-height:1.65; }
+        .v-turn strong { display:block; color:#bbaeff; font-size:10px; letter-spacing:.08em; margin-bottom:4px; }
+        .v-turn.user { margin-left:35px; background:#242059; padding:10px 13px; border-radius:15px 15px 3px 15px; }
+        .v-turn.user strong { color:#b8e7ef; }
+        .v-turn p { margin:0; }
+        .v-bottom { position:absolute; bottom:0; width:100%; padding:12px 20px 18px; background:linear-gradient(0deg,#10004c 85%,transparent); }
+        .v-composer { display:flex; gap:6px; margin-bottom:12px; }
+        .v-composer input { min-width:0; flex:1; background:#151044; color:white; border:1px solid #524785; border-radius:12px; padding:10px; font:inherit; font-size:11px; }
+        .v-button { border:0; background:#302665; color:#eee; border-radius:10px; padding:10px 12px; cursor:pointer; font:inherit; font-size:11px; }
+        .v-control-row { display:flex; align-items:center; justify-content:space-between; }
+        .voice-phone .mic-halo { width:76px; height:76px; box-shadow:inset 0 0 0 7px #09104b; }
+        .voice-phone .mic { width:54px; height:54px; font-size:22px; }
+        .v-primary { background:#7b68ee; color:white; }
+        .v-footnote { font-size:9px; line-height:1.5; text-align:center; color:#b7b3d2; margin:10px 0 0; }
+        .v-review { position:absolute; inset:76px 0 0; z-index:6; background:linear-gradient(160deg,#06032d,#10004c); padding:20px; overflow:auto; }
+        [hidden] { display:none!important; }
+        .v-review h3 { font-size:24px; font-weight:500; margin:0 0 6px; }
+        .v-review label { display:block; font-size:11px; color:#cdc6ee; margin:18px 0 7px; }
+        .v-review input,.v-review textarea { width:100%; border:1px solid #554986; border-radius:10px; background:#191245; color:white; padding:11px; font:inherit; font-size:12px; line-height:1.6; }
+        .v-review textarea { min-height:90px; resize:vertical; }
+        .v-review-actions { display:flex; gap:8px; margin-top:20px; flex-wrap:wrap; }
+        .v-save-state { font-size:11px; line-height:1.6; color:#a5ddec; min-height:18px; }
+        .v-demo { color:#aaa; font-size:11px; max-width:320px; line-height:1.6; margin-top:14px; }
+        .voice-phone button:focus-visible,.voice-phone input:focus-visible,.voice-phone textarea:focus-visible { outline:2px solid #92e7fa; outline-offset:3px; }
+        .voice-phone button { min-height:44px; }
+        @media(max-width:830px) { .showcase {grid-template-columns:1fr; gap:36px;} .phone-column>h2 {display:block;} }
+        @media(max-width:350px) { .voice-phone {width:calc(100vw - 28px);} }
+    </style>
+</head>
+
+<body>
+    <main class="showcase">
+        <section class="phone-column">
+            <h2>Screen 1</h2>
+            <div class="phone">
+                <div class="top-lines" aria-hidden="true"><i style="--n:0"></i><i style="--n:1"></i><i
+                        style="--n:2"></i><i style="--n:3"></i><i style="--n:4"></i><i style="--n:5"></i><i
+                        style="--n:6"></i></div>
+                <div class="status"><span>9:41</span>
+                    <div class="signals"><svg viewBox="0 0 35 13" fill="white">
+                            <rect x="1" y="8" width="3" height="4" rx=".5" />
+                            <rect x="5" y="6" width="3" height="6" rx=".5" />
+                            <rect x="9" y="4" width="3" height="8" rx=".5" />
+                            <rect x="13" y="2" width="3" height="10" rx=".5" />
+                            <path d="M19 5Q25 -1 31 5L25 12Z" />
+                            <rect x="32" y="5" width="3" height="6" rx="1" />
+                        </svg></div>
+                </div>
+                <div class="toolbar"><button class="round" title="Back" aria-label="Back">←</button><strong>Voice
+                        Note</strong><button class="round" title="More options" aria-label="More options">···</button>
+                </div>
+                <div class="greeting">Hi, Sharmada<strong>How can I help you ?</strong></div>
+                <div class="orb main-orb"><canvas class="wave-canvas" data-wave="1"></canvas></div>
+                <p class="transcript" id="transcript">Hey Iris, what’s the latest buzz <span class="muted">in tech
+                        innovation
+                        ?</span></p>
+                <div class="controls"><button class="small-button" id="keyboard-toggle" title="Type instead"
+                        aria-label="Type instead"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="1.7">
+                            <rect x="3" y="5" width="18" height="14" rx="3" />
+                            <path d="M7 9h1m3 0h1m3 0h2M7 13h10" stroke-linecap="round" />
+                        </svg></button>
+                    <div class="mic-halo"><button class="mic" id="mic" aria-label="Start voice input"
+                            aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"
+                                stroke-linecap="round">
+                                <rect x="9" y="3" width="6" height="12" rx="3" />
+                                <path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8" />
+                            </svg></button></div><button class="small-button close" id="reset" title="Reset"
+                        aria-label="Reset"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="white"
+                            stroke-width="2" stroke-linecap="round">
+                            <path d="M6 6l12 12M18 6L6 18" />
+                        </svg></button>
+                </div>
+                <form class="keyboard-panel" id="keyboard-panel"><input id="question" placeholder="Ask Iris anything..."
+                        aria-label="Your question" /><button type="submit">Send</button><button type="button"
+                        id="hide-keyboard">Close</button></form>
+            </div>
+        </section>
+
+        <section class="phone-column">
+            <h2>Screen 2</h2>
+            <div class="phone voice-phone">
+                <div class="top-lines" aria-hidden="true"><i style="--n:0"></i><i style="--n:1"></i><i style="--n:2"></i><i style="--n:3"></i></div>
+                <div class="status"><span>9:41</span><span>● ▰</span></div>
+                <div class="toolbar"><button class="round" id="v-back" aria-label="Return to conversation">←</button><strong>Talk to AdvDesk</strong><button class="round" id="v-pause" aria-label="Pause conversation">Ⅱ</button></div>
+                <div class="v-intro"><h3>I'm here. Take your time.</h3><div class="v-muted">Tell me what happened, in your own words.</div></div>
+                <div class="orb main-orb"><canvas class="wave-canvas" data-wave="1"></canvas></div>
+                <div class="v-state" id="v-state" role="status">Ready when you are</div>
+                <div class="v-chat" id="v-chat" role="log" aria-label="Conversation transcript" aria-live="polite"><div class="v-turn"><strong>ADVDESK · AI ASSISTANT</strong><p>I’ll help you organize your matter. You can pause or correct me at any time. What happened?</p></div></div>
+                <div class="v-bottom">
+                    <form class="v-composer" id="v-form"><input id="v-input" aria-label="Your message" placeholder="Type a message or correction…" required><button class="v-button" type="submit">Send</button></form>
+                    <div class="v-control-row"><button class="v-button" id="v-example">Try example</button><div class="mic-halo"><button class="mic" id="v-mic" aria-label="Start microphone" aria-pressed="false">●</button></div><button class="v-button v-primary" id="v-finish">Review matter</button></div>
+                    <p class="v-footnote">You control when to finish. Nothing is submitted or shared.</p>
+                </div>
+                <section class="v-review" id="v-review" aria-label="Editable matter" hidden>
+                    <div class="v-muted">YOUR MATTER · AI-PREPARED DRAFT</div><h3>Your story, organized.</h3><p class="v-muted">Check the details and edit anything. This has not been reviewed by an advocate.</p>
+                    <form id="v-review-form">
+                        <label for="v-title">Matter title</label><input id="v-title" value="My matter">
+                        <label for="v-summary">What happened</label><textarea id="v-summary"></textarea>
+                        <label for="v-timeline">Events in order</label><textarea id="v-timeline" placeholder="Add dates and events. Approximate dates are okay."></textarea>
+                        <label for="v-parties">People or organizations involved</label><input id="v-parties" placeholder="Not yet confirmed">
+                        <label for="v-outcome">What you would like to happen</label><textarea id="v-outcome" placeholder="Describe your desired outcome."></textarea>
+                        <label for="v-evidence">Documents and details to confirm</label><textarea id="v-evidence" placeholder="List evidence and anything you are unsure about."></textarea>
+                        <div class="v-review-actions"><button class="v-button" type="button" id="v-continue">Keep talking</button><button class="v-button v-primary" type="submit">Save draft</button></div><p class="v-save-state" id="v-saved" role="status">Not submitted · Not shared</p>
+                    </form>
+                </section>
+            </div>
+            <p class="v-demo">Interactive prototype · “Try example” plays a fictional conversation. Typed and spoken input are captured; AI replies and formatting are simulated. Microphone use relies on your browser’s speech service and permission. Drafts last for this page session.</p>
+        </section>
+    </main>
+    <script>
+        const canvases = [...document.querySelectorAll('.wave-canvas')];
+        let listening = false;
+        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        function draw(canvas, t) { const rect = canvas.getBoundingClientRect(); if (!rect.width) return; const dpr = Math.min(window.devicePixelRatio || 1, 2), w = rect.width, h = rect.height; if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = w * dpr; canvas.height = h * dpr } const ctx = canvas.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h); const power = Number(canvas.dataset.wave) * (listening ? 1.24 : 1); const colors = ['#ab9aff', '#5f81ff', '#ac57ff', '#e1b7ff']; ctx.globalCompositeOperation = 'screen'; for (let j = 0; j < 4; j++) { const amp = (11 + j * 4.6) * power; const phase = t * (.00075 + j * .00011) + j * 1.45; ctx.beginPath(); for (let x = 8; x < w - 8; x += 2) { const p = (x - w / 2) / (w / 2), envelope = Math.pow(Math.max(0, 1 - Math.abs(p)), 1.7); const pulses = Math.sin(p * (8 + j * 1.6) + phase) * .62 + Math.sin(p * (15 - j * 1.3) - phase * 1.2) * .28 + Math.sin(p * 23 + phase * .5) * .1; const y = h / 2 + pulses * amp * envelope * 3; if (x === 8) ctx.moveTo(x, y); else ctx.lineTo(x, y) } ctx.strokeStyle = colors[j]; ctx.lineWidth = j === 0 ? 2.2 : 1.35; ctx.shadowBlur = 10; ctx.shadowColor = colors[j]; ctx.stroke(); ctx.lineTo(w - 8, h / 2); ctx.lineTo(8, h / 2); ctx.closePath(); const grad = ctx.createLinearGradient(0, h * .25, 0, h * .75); grad.addColorStop(0, '#9c8aff00'); grad.addColorStop(.5, colors[j] + '75'); grad.addColorStop(1, '#6f66ff00'); ctx.fillStyle = grad; ctx.globalAlpha = .33; ctx.fill(); ctx.globalAlpha = 1 } const glow = ctx.createLinearGradient(0, 0, w, 0); glow.addColorStop(0, '#ffffff00'); glow.addColorStop(.3, '#c8c0ff'); glow.addColorStop(.5, '#fff'); glow.addColorStop(.7, '#756aff'); glow.addColorStop(1, '#ffffff00'); ctx.shadowBlur = 12; ctx.shadowColor = '#aaa3ff'; ctx.fillStyle = glow; ctx.fillRect(9, h / 2 - 1, w - 18, 2); ctx.globalCompositeOperation = 'source-over' }
+        function animate(t) { canvases.forEach(c => draw(c, reduced ? 0 : t)); if (!reduced) requestAnimationFrame(animate) } requestAnimationFrame(animate);
+        const mic = document.getElementById('mic'), transcript = document.getElementById('transcript'); let recognition;
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SpeechRecognition) { recognition = new SpeechRecognition(); recognition.lang = 'en-IN'; recognition.interimResults = true; recognition.onresult = e => { let s = ''; for (let i = 0; i < e.results.length; i++)s += e.results[i][0].transcript; transcript.textContent = s }; recognition.onend = () => setListening(false); recognition.onerror = () => setListening(false) }
+        function setListening(v) { listening = v; mic.setAttribute('aria-pressed', String(v)); mic.setAttribute('aria-label', v ? 'Stop voice input' : 'Start voice input') }
+        mic.addEventListener('click', () => { if (listening) { recognition?.stop(); setListening(false) } else { setListening(true); transcript.textContent = recognition ? 'Listening…' : 'Voice recognition is not supported in this browser. Try typing instead.'; if (recognition) { try { recognition.start() } catch (err) { setListening(false) } } } });
+        document.getElementById('reset').onclick = () => { recognition?.stop(); setListening(false); transcript.innerHTML = 'Hey Iris, what’s the latest buzz <span class="muted">in tech innovation ?</span>' }; const panel = document.getElementById('keyboard-panel'); document.getElementById('keyboard-toggle').onclick = () => { panel.classList.toggle('open'); if (panel.classList.contains('open')) document.getElementById('question').focus() }; document.getElementById('hide-keyboard').onclick = () => panel.classList.remove('open'); panel.onsubmit = e => { e.preventDefault(); transcript.textContent = document.getElementById('question').value || 'How can I help you?'; panel.classList.remove('open') };
+
+        // Screen 2: bounded demonstration, with no live AI or external submission.
+        const vChat=document.getElementById('v-chat'), vState=document.getElementById('v-state'), vInput=document.getElementById('v-input'), vReview=document.getElementById('v-review');
+        const vTurns=[]; let vActive=false, vExample=0, vDirty=false, vReviewedCount=0, vRecognition;
+        const vSamples=[['I paid Northstar Interiors ₹45,000 on 3 September to make a wardrobe. It was due on 25 September, but nothing has arrived.','That sounds frustrating. What has the supplier said about the delay?'],['They keep promising next week. I asked for a refund on 5 October and haven’t had a reply.','I’ve noted that. What outcome would you like?'],['I want my advance back. I have the bank receipt and our WhatsApp messages.','You’ve explained the payment, delay and your desired outcome. You can review the draft now, or tell me anything else you want included.']];
+        function vAdd(role,message){const el=document.createElement('div');el.className='v-turn'+(role==='You'?' user':'');const name=document.createElement('strong');name.textContent=role==='You'?'YOU':'ADVDESK · AI ASSISTANT';const body=document.createElement('p');body.textContent=message;el.append(name,body);const atBottom=vChat.scrollHeight-vChat.scrollTop-vChat.clientHeight<40;vChat.append(el);if(atBottom)vChat.scrollTop=vChat.scrollHeight;if(role==='You')vTurns.push(message);}
+        function vStop(){vActive=false;vRecognition?.stop();document.getElementById('v-mic').setAttribute('aria-pressed','false');document.getElementById('v-mic').setAttribute('aria-label','Start microphone');}
+        function vSend(message,reply){if(!message.trim())return;vAdd('You',message.trim());vAdd('AI',reply||'I’ve added that to your account. You can add more details, correct an earlier statement, or review your matter.');vState.textContent='Added to your conversation';}
+        document.getElementById('v-form').onsubmit=e=>{e.preventDefault();vSend(vInput.value);vInput.value='';};
+        document.getElementById('v-example').onclick=()=>{if(vExample>=vSamples.length){vState.textContent='Example complete · Review your matter';return;}vSend(...vSamples[vExample++]);};
+        if(SpeechRecognition){vRecognition=new SpeechRecognition();vRecognition.lang='en-IN';vRecognition.interimResults=true;vRecognition.continuous=true;vRecognition.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal){vSend(e.results[i][0].transcript);}else vState.textContent='Hearing: '+e.results[i][0].transcript;}};vRecognition.onerror=e=>{vStop();vState.textContent=e.error==='not-allowed'?'Microphone permission denied · You can type instead':'Voice unavailable · Your conversation is preserved';};vRecognition.onend=()=>{vActive=false;document.getElementById('v-mic').setAttribute('aria-pressed','false');document.getElementById('v-mic').setAttribute('aria-label','Start microphone');};}
+        document.getElementById('v-mic').onclick=()=>{if(vActive){vStop();vState.textContent='Paused · Your conversation is preserved';return;}if(!vRecognition){vState.textContent='Voice unavailable in this browser · Type below';vInput.focus();return;}try{vRecognition.start();vActive=true;document.getElementById('v-mic').setAttribute('aria-pressed','true');document.getElementById('v-mic').setAttribute('aria-label','Pause microphone');vState.textContent='Listening · Speak naturally';}catch{vState.textContent='Unable to start microphone · Try typing';}};
+        document.getElementById('v-pause').onclick=()=>{vStop();vState.textContent='Paused · Your conversation is preserved';};
+        document.getElementById('v-finish').onclick=()=>{vStop();if(!vTurns.length){vState.textContent='Tell me what happened first, or try the example';return;}if(!vDirty){document.getElementById('v-summary').value=vTurns.join('\n\n');if(vExample===3 && vTurns.length===3){document.getElementById('v-title').value='Advance paid · Wardrobe not delivered';document.getElementById('v-timeline').value='3 September: Paid ₹45,000 advance.\n25 September: Agreed delivery date; wardrobe not received.\n5 October: Requested a refund; no reply reported.\nYear not yet confirmed.';document.getElementById('v-parties').value='You; Northstar Interiors (supplier)';document.getElementById('v-outcome').value='Return of the ₹45,000 advance.';document.getElementById('v-evidence').value='Bank receipt and WhatsApp messages (mentioned, not uploaded). Confirm the year, supplier address and written delivery terms.';}}if(vDirty && vTurns.length>vReviewedCount){document.getElementById('v-summary').value+='\n\nAdditional statements to review:\n'+vTurns.slice(vReviewedCount).join('\n');document.getElementById('v-saved').textContent='New statements added · Check your draft';}vReviewedCount=vTurns.length;vReview.hidden=false;document.getElementById('v-title').focus();};
+        document.getElementById('v-review-form').oninput=()=>{vDirty=true;document.getElementById('v-saved').textContent='Unsaved edits · Not submitted';};
+        document.getElementById('v-review-form').onsubmit=e=>{e.preventDefault();vDirty=true;document.getElementById('v-saved').textContent='Draft kept for this page session · Not submitted or shared';};
+        function vReturn(){vReview.hidden=true;vState.textContent='Ready to continue · Review edits preserved';vInput.focus();}
+        document.getElementById('v-continue').onclick=vReturn;document.getElementById('v-back').onclick=vReturn;
+        window.addEventListener('pagehide',vStop);
+    </script>
+</body>
+
+</html>

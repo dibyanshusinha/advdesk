@@ -1,34 +1,33 @@
-let csrfToken = "";
-
-export function setCsrfToken(token) {
-  csrfToken = token || "";
+/** JSON transport shared by conversation session and message requests. */
+const base = "/api/conversation";
+export class ApiError extends Error {
+  constructor(message, status, code) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
 }
-
-export function getCsrfToken() {
-  return csrfToken;
-}
-
-export async function api(path, method = "GET", data) {
-  const isFormData = data instanceof FormData;
-  const response = await fetch("/api" + path, {
+export async function api(
+  path = "",
+  { body, signal, method = body ? "POST" : "GET" } = {},
+) {
+  const response = await fetch(`${base}${path}`, {
     method,
-    credentials: "include",
-    headers: {
-      ...(isFormData ? {} : { "Content-Type": "application/json" }),
-      ...(method !== "GET" ? { "X-CSRF-Token": csrfToken } : {}),
-    },
-    ...(data !== undefined
-      ? { body: isFormData ? data : JSON.stringify(data) }
+    signal,
+    ...(body
+      ? {
+          body: JSON.stringify(body),
+          headers: { "Content-Type": "application/json" },
+        }
       : {}),
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(
-      result.error?.message ||
-        result.message ||
-        result.error ||
-        `Request failed (${response.status})`,
+  if (!response.ok)
+    throw new ApiError(
+      result.error || "Could not complete this request. Your text is retained.",
+      response.status,
+      result.code,
     );
-  }
   return result;
 }

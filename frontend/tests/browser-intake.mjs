@@ -1,0 +1,280 @@
+/** Browser regressions for conversation-only typed and voice chat. */
+import { chromium } from "@playwright/test";
+import assert from "node:assert/strict";
+process.env.ADVDESK_CONVERSATION_PORT = "3019";
+process.env.ADVDESK_INTAKE_DATABASE = ":memory:";
+const { createApp } = await import("../../backend/app.js");
+const app = await createApp();
+let failNext = false;
+app.locals.converse = async () => {
+  if (failNext) {
+    failNext = false;
+    throw new Error("Fictional service failure");
+  }
+  return { reply: "Keep the payment record. What delivery date was agreed?" };
+};
+const server = await new Promise((resolve) => {
+  const value = app.listen(3019, "127.0.0.1", () => resolve(value));
+});
+let browser;
+try {
+  browser = await chromium.launch({ channel: "chrome", headless: true });
+  const context = await browser.newContext();
+  await context.addInitScript(() =>
+    localStorage.setItem(
+      "advdesk-preferences",
+      JSON.stringify({ voice: false, motion: true }),
+    ),
+  );
+  // Source files and retained private data must stay inaccessible in both serving modes.
+  const { fileURLToPath } = await import("node:url");
+  for (const relative of [
+    "backend/server.js",
+    "db/intake-sessions.js",
+    "env/.env.example",
+  ]) {
+    const absolute = fileURLToPath(
+      new URL(`../../${relative}`, import.meta.url),
+    );
+    for (const path of [`/${relative}`, `/@fs${absolute}`]) {
+      const response = await context.request.get(
+        `http://127.0.0.1:3019${path}`,
+      );
+      assert.ok(
+        [403, 404].includes(response.status()),
+        `Private path exposed: ${path}`,
+      );
+    }
+  }
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("http://127.0.0.1:3019");
+  await page.locator("#new-matter").click();
+  async function send(text) {
+    await page.locator("#message").fill(text);
+    const response = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/conversation") &&
+        r.request().method() === "POST",
+    );
+    await page
+      .locator("#message-form")
+      .evaluate((form) => form.requestSubmit());
+    return response;
+  }
+  assert.equal((await send("I paid a supplier 8000.")).status(), 200);
+  await page.waitForFunction(
+    () =>
+      JSON.parse(sessionStorage.getItem("advdesk-conversation"))
+        .serverRevision === 1,
+  );
+  assert.equal((await send("Delivery was promised yesterday.")).status(), 200);
+  await page.waitForFunction(
+    () =>
+      JSON.parse(sessionStorage.getItem("advdesk-conversation"))
+        .serverRevision === 2,
+  );
+  assert.equal(await page.locator("#conversation").isVisible(), true);
+  assert.equal(
+    await page
+      .locator(
+        'input[type="file"], #attach-evidence, #finish, #review, #conclusion, #bottom-nav',
+      )
+      .count(),
+    0,
+  );
+
+  // Corrections regenerate replies without navigating to an intake/review screen.
+  await page.locator(".turn.user .turn-menu summary").first().click();
+  await page
+    .getByRole("button", { name: "Edit statement", exact: true })
+    .first()
+    .click();
+  await page.locator("#edit-text").fill("Correction: I paid 9500.");
+  await page
+    .getByRole("button", { name: "Save correction", exact: true })
+    .click();
+  await page.waitForFunction(
+    () =>
+      JSON.parse(sessionStorage.getItem("advdesk-conversation"))
+        .serverRevision === 3,
+  );
+  await page.reload();
+  await page.locator("#conversation").waitFor({ state: "visible" });
+  await page.waitForFunction(() =>
+    document
+      .querySelector("#chat")
+      .textContent.includes("Correction: I paid 9500."),
+  );
+  assert.match(await page.locator("#chat").innerText(), /delivery date/);
+
+  // A failed response keeps the accepted message and retries the same revision.
+  failNext = true;
+  assert.equal((await send("What should I write to them?")).status(), 503);
+  await page.locator("#retry-ai").waitFor({ state: "visible" });
+  await page.locator("#retry-ai").click();
+  await page.waitForFunction(
+    () =>
+      JSON.parse(sessionStorage.getItem("advdesk-conversation"))
+        .serverRevision === 4,
+  );
+  await page.locator("#retry-ai").waitFor({ state: "hidden" });
+
+  // Another tab changes the revision: retain both versions until the user chooses.
+  await page.evaluate(async () => {
+    const saved = JSON.parse(sessionStorage.getItem("advdesk-conversation"));
+    await fetch("/api/conversation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sessionId: saved.sessionId,
+        requestId: crypto.randomUUID(),
+        expectedRevision: saved.serverRevision,
+        turns: [
+          ...saved.turns,
+          { role: "user", content: "Message from another tab" },
+        ],
+      }),
+    });
+  });
+  assert.equal((await send("My local continuation")).status(), 409);
+  await page.locator("#revision-conflict").waitFor({ state: "visible" });
+  assert.match(
+    await page.locator("#conflict-saved").textContent(),
+    /another tab/,
+  );
+  await page.locator("#conflict-load").click();
+  await page.waitForFunction(
+    () =>
+      JSON.parse(sessionStorage.getItem("advdesk-conversation"))
+        .serverRevision === 5,
+  );
+  assert.match(await page.locator("#chat").innerText(), /another tab/);
+  assert.equal(
+    await page.locator("#voice-state").textContent(),
+    "Your turn · Speak or type",
+  );
+  await page.locator("#back").click();
+  await page.locator("#resume-conversation").click();
+  assert.equal(await page.locator("#conversation").isVisible(), true);
+  await page.screenshot({
+    path: "/private/tmp/advdesk-conversation-only.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+  assert.equal(await page.locator("#message").isVisible(), true);
+  await page.screenshot({
+    path: "/private/tmp/advdesk-conversation-only-mobile.png",
+    fullPage: true,
+  });
+  const voiceContext = await browser.newContext();
+  await voiceContext.addInitScript(() => {
+    localStorage.setItem(
+      "advdesk-preferences",
+      JSON.stringify({
+        voice: false,
+        motion: true,
+        updates: true,
+        name: "",
+        seen: [],
+      }),
+    );
+    window.SpeechRecognition = class {
+      constructor() {
+        window.testRecognition = this;
+      }
+      start() {}
+      abort() {}
+    };
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        cancel() {},
+        speak(utterance) {
+          queueMicrotask(() => utterance.onend?.());
+        },
+      },
+    });
+  });
+  const voice = await voiceContext.newPage();
+  await voice.goto("http://127.0.0.1:3019");
+  await voice.locator("#new-matter").click();
+  await voice.locator("#microphone").click();
+  await voice.locator("#consent-start").click();
+  await voice.waitForFunction(
+    () =>
+      window.testRecognition &&
+      document.getElementById("microphone").getAttribute("aria-pressed") ===
+        "true",
+  );
+  await voice.evaluate(() => {
+    const interim = [{ transcript: "I paid eight thousand" }];
+    interim.isFinal = false;
+    window.testRecognition.onresult({ resultIndex: 0, results: [interim] });
+  });
+  assert.equal(
+    await voice.locator("#live-transcript").textContent(),
+    "I paid eight thousand",
+  );
+  assert.equal(
+    await voice.evaluate(
+      () =>
+        JSON.parse(sessionStorage.getItem("advdesk-conversation")).turns.length,
+    ),
+    0,
+  );
+  await voice.evaluate(() => {
+    const final = [{ transcript: "I paid 8000." }];
+    final.isFinal = true;
+    const event = { resultIndex: 0, results: [final] };
+    window.testRecognition.onresult(event);
+    window.testRecognition.onresult(event);
+  });
+  const voiceResponse = voice.waitForResponse((r) =>
+    r.url().endsWith("/api/conversation"),
+  );
+  await voice.locator("#microphone").click();
+  await voice.locator("#send-answer").click();
+  assert.equal((await voiceResponse).status(), 200);
+  await voice.waitForFunction(
+    () =>
+      JSON.parse(sessionStorage.getItem("advdesk-conversation"))
+        .serverRevision === 1,
+  );
+  assert.deepEqual(
+    await voice.evaluate(() =>
+      JSON.parse(sessionStorage.getItem("advdesk-conversation"))
+        .turns.filter((turn) => turn.role === "user")
+        .map((turn) => turn.content),
+    ),
+    ["I paid 8000."],
+  );
+  await voice.evaluate(() => {
+    const late = [{ transcript: "Late duplicate" }];
+    late.isFinal = true;
+    window.testRecognition.onresult({ resultIndex: 1, results: [late, late] });
+  });
+  assert.deepEqual(
+    await voice.evaluate(() =>
+      JSON.parse(sessionStorage.getItem("advdesk-conversation"))
+        .turns.filter((turn) => turn.role === "user")
+        .map((turn) => turn.content),
+    ),
+    ["I paid 8000."],
+  );
+  await voiceContext.close();
+  assert.deepEqual(errors, []);
+  console.log(
+    "Conversation browser checks passed: typed multi-turn chat, no upload/review UI, corrections, reload, retry, revision conflicts, resume, mobile layout and voice lifecycle.",
+  );
+} finally {
+  await browser?.close();
+  await new Promise((resolve) => server.close(resolve));
+  await app.locals.close();
+}

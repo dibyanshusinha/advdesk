@@ -1,0 +1,106 @@
+/**
+ * SQLite storage for resumable working sessions and original transcript revisions.
+ * Session JSON is private runtime data, never a static asset.
+ * Legacy upload bytes remain readable for old stored sessions; new sessions have no uploads.
+ * Each save writes state and transcript history together in one transaction.
+ */
+import { DatabaseSync } from "node:sqlite";
+import { mkdirSync, chmodSync } from "node:fs";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Single-process local deployment. Never expose this database as a static asset.
+export function createSessionStore(
+  path = process.env.ADVDESK_INTAKE_DATABASE ||
+    fileURLToPath(new URL("./data/intake.sqlite", import.meta.url)),
+) {
+  if (path !== ":memory:")
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const db = new DatabaseSync(path);
+  if (path !== ":memory:") chmodSync(path, 0o600);
+  db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
+    CREATE TABLE IF NOT EXISTS intake_sessions (id TEXT PRIMARY KEY, expires INTEGER NOT NULL, state TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS intake_history (id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, revision INTEGER NOT NULL, recorded_at TEXT NOT NULL, turns TEXT NOT NULL, UNIQUE(session_id, revision));`);
+  const get = db.prepare(
+    "SELECT state FROM intake_sessions WHERE id = ? AND expires > ?",
+  );
+  const put = db.prepare(
+    "INSERT INTO intake_sessions VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET expires=excluded.expires, state=excluded.state",
+  );
+  const history = db.prepare(
+    "INSERT OR IGNORE INTO intake_history(session_id, revision, recorded_at, turns) VALUES (?, ?, ?, ?)",
+  );
+  return {
+    get(id) {
+      const row = get.get(id, Date.now());
+      if (!row) return undefined;
+      const s = JSON.parse(row.state);
+      s.files = s.files.map(({ bytes, ...f }) => ({
+        ...f,
+        buffer: Buffer.from(bytes, "base64"),
+      }));
+      return s;
+    },
+    // In-flight cancellation/locks belong to this process and cannot be resumed.
+    // Encode upload bytes for JSON storage; get() restores them to Buffers.
+    save(s) {
+      const { cancellation, inFlight, ...state } = s;
+      state.files = s.files.map(({ buffer, bytes, ...f }) => ({
+        ...f,
+        bytes: buffer.toString("base64"),
+      }));
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        put.run(s.id, s.expires, JSON.stringify(state));
+        if (s.turns)
+          history.run(
+            s.id,
+            s.revision,
+            new Date().toISOString(),
+            JSON.stringify(s.turns),
+          );
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+    delete(id) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        db.prepare("DELETE FROM intake_sessions WHERE id=?").run(id);
+        db.prepare("DELETE FROM intake_history WHERE session_id=?").run(id);
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+    history(id) {
+      return db
+        .prepare(
+          "SELECT revision, recorded_at AS recordedAt, turns FROM intake_history WHERE session_id=? ORDER BY revision",
+        )
+        .all(id)
+        .map((row) => ({ ...row, turns: JSON.parse(row.turns) }));
+    },
+    prune() {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        db.prepare(
+          "DELETE FROM intake_history WHERE session_id IN (SELECT id FROM intake_sessions WHERE expires <= ?)",
+        ).run(Date.now());
+        db.prepare("DELETE FROM intake_sessions WHERE expires <= ?").run(
+          Date.now(),
+        );
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+    close() {
+      db.close();
+    },
+  };
+}

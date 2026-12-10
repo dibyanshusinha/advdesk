@@ -1,17 +1,14 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const frontendRoot = fileURLToPath(new URL(".", import.meta.url));
-
 export default defineConfig({
-  root: frontendRoot,
+  root: fileURLToPath(new URL("./", import.meta.url)),
+  envDir: fileURLToPath(new URL("../env/", import.meta.url)),
+  envPrefix: "VITE_",
   plugins: [react()],
-  publicDir: resolve(frontendRoot, "public"),
   build: {
-    outDir: resolve(frontendRoot, "../build/frontend"),
+    outDir: fileURLToPath(new URL("./dist/", import.meta.url)),
     emptyOutDir: true,
   },
-  server: { port: 5173, proxy: { "/api": "http://127.0.0.1:3001" } },
 });

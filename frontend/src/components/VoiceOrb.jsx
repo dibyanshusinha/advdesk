@@ -1,0 +1,52 @@
+/**
+ * Own the animated voice canvas and connect its interaction to workspace voice actions.
+ */
+import { useEffect, useRef } from "react";
+import { draw } from "./voice-orb.js";
+import { useWorkspace } from "../app/workspace-context.jsx";
+
+export function VoiceOrb() {
+  const { state: s, actions: a } = useWorkspace();
+  const ref = useRef(null);
+  const reduced = s.preferences.motion;
+  useEffect(() => {
+    const canvas = ref.current;
+    let frame;
+    const paint = (time) => {
+      draw(canvas, reduced ? 0 : time);
+      if (!reduced) frame = requestAnimationFrame(paint);
+    };
+    const resize = new ResizeObserver(() => {
+      if (reduced) draw(canvas, 0);
+    });
+    resize.observe(canvas);
+    frame = requestAnimationFrame(paint);
+    return () => {
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+    };
+  }, [reduced, s.voiceMode, s.page]);
+  return (
+    <button
+      type="button"
+      className="orb main-orb orb-control"
+      id="microphone"
+      aria-label={s.listening ? "Pause voice input" : "Resume voice input"}
+      aria-describedby="voice-state"
+      aria-pressed={s.listening}
+      data-state={s.voiceMode}
+      onClick={a.microphone}
+    >
+      <canvas
+        ref={ref}
+        className="wave-canvas"
+        data-wave={
+          { processing: 0.25, listening: 0.6, speaking: 0.8, paused: 0.1 }[
+            s.voiceMode
+          ] ?? 0.35
+        }
+        aria-hidden="true"
+      />
+    </button>
+  );
+}
