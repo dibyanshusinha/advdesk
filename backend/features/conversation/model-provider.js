@@ -97,6 +97,8 @@ function classifyClaudeError(error) {
     );
   if (error instanceof Anthropic.NotFoundError)
     return failure("MODEL_NOT_FOUND", "Claude model not found", error);
+  if (error instanceof Anthropic.APIError && [503, 529].includes(error.status))
+    return failure("MODEL_BUSY", "Claude API overloaded", error);
   if (error instanceof Anthropic.RateLimitError)
     return failure("MODEL_RATE_LIMIT", "Claude API rate limit", error);
   if (error instanceof Anthropic.APIError) {
@@ -119,7 +121,10 @@ async function requestOpenAICompatible(
   { model, system, messages, signal },
 ) {
   const key = process.env.ADVDESK_OPENAI_API_KEY?.trim();
-  const response = await transport(completionUrl(), {
+  const url = completionUrl();
+  // `store` is OpenAI's own field; other providers (Gemini, for one) reject it.
+  const openai = new URL(url).hostname === "api.openai.com";
+  const response = await transport(url, {
     method: "POST",
     signal,
     headers: {
@@ -129,7 +134,7 @@ async function requestOpenAICompatible(
     body: JSON.stringify({
       model,
       messages: [{ role: "system", content: system }, ...messages],
-      store: false,
+      ...(openai ? { store: false } : {}),
       stream: false,
       max_tokens: MAX_REPLY_TOKENS,
     }),
@@ -157,7 +162,9 @@ async function requestOpenAICompatible(
             : "MODEL_RATE_LIMIT"
           : response.status === 404
             ? "MODEL_NOT_FOUND"
-            : "MODEL_HTTP_ERROR";
+            : response.status === 503 || response.status === 529
+              ? "MODEL_BUSY"
+              : "MODEL_HTTP_ERROR";
     throw failure(code, `Model request failed (HTTP ${response.status})`);
   }
   const result = await response.json();

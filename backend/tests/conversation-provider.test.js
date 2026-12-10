@@ -143,6 +143,7 @@ test("an OpenAI-compatible endpoint receives plain chat completions and server-o
         const body = JSON.parse(init.body);
         assert.equal(body.model, "llama3.1");
         assert.equal(body.stream, false);
+        assert.equal(body.store, undefined);
         assert.deepEqual(body.messages, [
           { role: "system", content: "Policy text" },
           ...request.messages,
@@ -173,6 +174,7 @@ test("OpenAI-compatible failures and finish reasons are classified safely", asyn
         [403, "MODEL_AUTH_ERROR"],
         [429, "MODEL_RATE_LIMIT"],
         [404, "MODEL_NOT_FOUND"],
+        [503, "MODEL_BUSY"],
         [500, "MODEL_HTTP_ERROR"],
       ])
         await assert.rejects(
@@ -235,4 +237,25 @@ test("endpoint settings are validated", async () => {
     { ADVDESK_MODEL_PROVIDER: "openai-compatible", ADVDESK_MODEL: "" },
     () => assert.throws(() => chatModel(), { code: "MODEL_CONFIG_ERROR" }),
   );
+});
+
+test("only OpenAI's own API receives the OpenAI-only store field", async () => {
+  for (const [base, store] of [
+    ["https://api.openai.com/v1", false],
+    ["https://generativelanguage.googleapis.com/v1beta/openai/", undefined],
+  ])
+    await withEnv(
+      {
+        ADVDESK_MODEL_PROVIDER: "openai-compatible",
+        ADVDESK_MODEL: "test-model",
+        ADVDESK_OPENAI_BASE_URL: base,
+      },
+      () =>
+        requestCompletion(async (url, init) => {
+          assert.equal(JSON.parse(init.body).store, store, url);
+          return json({
+            choices: [{ finish_reason: "stop", message: { content: "Hi" } }],
+          });
+        }, request),
+    );
 });

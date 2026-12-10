@@ -12,6 +12,8 @@ export function conversationFailure(error) {
       "The model provider reports exhausted credits or a billing problem. Check the account.",
     MODEL_RATE_LIMIT:
       "The model provider is rate limiting requests. Wait briefly before retrying.",
+    MODEL_BUSY:
+      "The model provider is busy right now. Wait a moment and retry.",
     MODEL_NOT_FOUND:
       "The configured model is unavailable. Check the server model setting.",
     MODEL_REFUSAL:
