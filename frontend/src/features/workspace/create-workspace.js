@@ -73,8 +73,9 @@ export function createWorkspace() {
     request = null;
     update({ busy: false });
   }
+  // Pause voice only. A reply already on its way keeps coming: playing a message,
+  // opening a menu or going Home must not silently drop it.
   function stop() {
-    cancel();
     voice.stop();
   }
   // The unanswered pendingRequest is kept so the next request can supersede it.
@@ -265,6 +266,7 @@ export function createWorkspace() {
     // Delete the previous conversation from the server: nothing else can reach it.
     confirmNewConversation() {
       stop();
+      cancel();
       const previous = state.sessionId;
       version++;
       update({
@@ -299,7 +301,6 @@ export function createWorkspace() {
       voice.preferenceChanged();
     },
     microphone() {
-      cancel();
       voice.toggle();
     },
     allowVoice() {
@@ -318,6 +319,7 @@ export function createWorkspace() {
       const value = state.conflictAccount;
       if (!value) return;
       stop();
+      cancel();
       if (useSaved) loadSaved(value);
       else {
         update({
@@ -354,6 +356,7 @@ export function createWorkspace() {
     },
     deleteMessage(index) {
       stop();
+      cancel();
       const removed = state.turns[index];
       if (!removed) return;
       const turns = state.turns.filter(
@@ -436,6 +439,7 @@ export function createWorkspace() {
       return () => {
         controller.abort();
         stop();
+        cancel();
         disposed = true;
         window.removeEventListener("beforeunload", beforeUnload);
         window.removeEventListener("pagehide", stop);

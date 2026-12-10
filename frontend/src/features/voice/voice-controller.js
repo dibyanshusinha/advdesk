@@ -34,7 +34,8 @@ export function createVoiceController({ get, update, add, respond }) {
     pauseCapture();
     pendingVoiceTurn = false;
     pendingSpeech = null;
-    mode("paused");
+    if (get().busy) mode("processing", "Thinking…");
+    else mode("paused");
   }
   function finishResponse(text) {
     if (get().preferences.voice) {
@@ -71,7 +72,9 @@ export function createVoiceController({ get, update, add, respond }) {
     function play(index) {
       if (current !== generation || get().voiceMode !== "speaking") return;
       if (index >= chunks.length) {
-        if (active && !document.hidden) start();
+        // A message replayed while a reply is pending must not claim it is the user's turn.
+        if (get().busy) mode("processing", "Thinking…");
+        else if (active && !document.hidden) start();
         else mode("paused", "Your turn · Speak or type");
         return;
       }

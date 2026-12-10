@@ -149,6 +149,25 @@ try {
         .serverRevision === 5,
   );
 
+  // Playing a message, opening a menu or going Home while waiting keeps the reply.
+  slowNext = true;
+  const waited = send("Question while I replay a message");
+  await page.locator("#voice-state").filter({ hasText: "Thinking" }).waitFor();
+  await page.getByRole("button", { name: "Play message" }).first().click();
+  await page.locator(".turn-menu summary").first().click();
+  await page.locator(".turn-menu summary").first().click();
+  await page.locator("#back").click();
+  await page.locator("#resume-conversation").click();
+  assert.equal((await waited).status(), 200);
+  await page.waitForFunction(
+    () =>
+      JSON.parse(sessionStorage.getItem("advdesk-conversation"))
+        .serverRevision === 6 &&
+      document
+        .querySelector("#chat")
+        .textContent.split("Reply that arrived after the reload.").length === 3,
+  );
+
   // Another tab changes the revision: retain both versions until the user chooses.
   await page.evaluate(async () => {
     const saved = JSON.parse(sessionStorage.getItem("advdesk-conversation"));
@@ -176,7 +195,7 @@ try {
   await page.waitForFunction(
     () =>
       JSON.parse(sessionStorage.getItem("advdesk-conversation"))
-        .serverRevision === 6,
+        .serverRevision === 7,
   );
   assert.match(await page.locator("#chat").innerText(), /another tab/);
   assert.equal(
