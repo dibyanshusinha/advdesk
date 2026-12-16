@@ -10,7 +10,6 @@ const child = spawn(
   [
     "--watch-path=backend",
     "--watch-path=db/intake-sessions.js",
-    "--watch-path=db/matters.js",
     "--watch-path=env",
     "backend/server.js",
   ],

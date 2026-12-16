@@ -17,7 +17,7 @@ export function HomePage() {
         <button
           className="home-card featured"
           id="new-matter"
-          onClick={a.newMatter}
+          onClick={a.newConversation}
         >
           <span>
             <strong>New conversation</strong>
