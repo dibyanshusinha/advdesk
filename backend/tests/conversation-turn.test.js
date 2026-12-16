@@ -1,5 +1,6 @@
 /** The only model task is a conversational answer from the full chat history. */
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import {
@@ -69,6 +70,31 @@ test("invalid roles are rejected before calling a provider", async () => {
     { name: "ZodError" },
   );
   assert.equal(called, false);
+});
+
+test("the model is told to interview like an advocate: one question, find the goal, lawful means", async () => {
+  let system = "";
+  await converse(
+    input([{ role: "user", content: "A bike hit me today." }]),
+    async (_url, init) => {
+      system = JSON.parse(init.body).system[0].text;
+      return answer("I'm sorry, that sounds scary. Are you hurt?");
+    },
+  );
+  assert.match(system, /experienced advocate/);
+  assert.match(system, /one question per reply/i);
+  assert.match(system, /What they want/);
+  assert.match(system, /never help exaggerate/);
+  assert.match(system, /revenge outside the law/);
+});
+
+test("the prompt shows a short first reply and forbids pamphlet formatting", () => {
+  const prompt = readFileSync(
+    new URL("../features/conversation/reply-prompt.md", import.meta.url),
+    "utf8",
+  );
+  assert.match(prompt, /Example of the right first reply/);
+  assert.match(prompt, /Never use markdown headings/);
 });
 
 test("long conversations send only recent turns to the model and say so", async () => {

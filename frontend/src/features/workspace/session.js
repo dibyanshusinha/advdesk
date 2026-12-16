@@ -1,6 +1,5 @@
 /** Browser recovery stores only conversation text and request/revision metadata. */
-export const intro =
-  "Tell me what happened or what help you need. We can work through it together.";
+export const intro = "Hi, I'm here to help. What happened?";
 export const userText = (turns) =>
   turns.filter((turn) => turn.role === "user").map((turn) => turn.content);
 export function restoreSession(saved = {}) {
