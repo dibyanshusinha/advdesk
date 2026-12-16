@@ -1,5 +1,6 @@
 /** The only model task is a conversational answer from the full chat history. */
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { converse } from "../features/conversation/conversation.js";
@@ -85,4 +86,12 @@ test("the model is told to interview like an advocate: one question, find the go
   assert.match(system, /What they want/);
   assert.match(system, /never help exaggerate/);
   assert.match(system, /revenge outside the law/);
+});
+test("the prompt shows a short first reply and forbids pamphlet formatting", () => {
+  const prompt = readFileSync(
+    new URL("../features/conversation/reply-prompt.md", import.meta.url),
+    "utf8",
+  );
+  assert.match(prompt, /Example of the right first reply/);
+  assert.match(prompt, /Never use markdown headings/);
 });
