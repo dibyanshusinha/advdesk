@@ -18,12 +18,12 @@ try {
     turns: [{ role: "user", content }],
   });
   console.log(
-    `Live OmniRoute conversation passed (${result.reply.length} characters).`,
+    `Live model conversation passed (${result.reply.length} characters).`,
   );
   if (interview) console.log(`\nUser: ${content}\nAdvDesk: ${result.reply}`);
 } catch (error) {
   console.error(
-    `Conversation check failed: ${error.code || error.name}. Check the gateway connection, model ID and server credentials.`,
+    `Conversation check failed: ${error.code || error.name}. Check the model provider, model ID and server credentials.`,
   );
   process.exitCode = 1;
 }

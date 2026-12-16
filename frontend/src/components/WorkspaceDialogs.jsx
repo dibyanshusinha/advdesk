@@ -20,12 +20,13 @@ export function WorkspaceDialogs() {
         <h2 id="consent-title">Before you speak</h2>
         <p>
           Your browser’s speech service may send audio to its provider to turn
-          it into text. Conversation text is stored on this Mac and sent through
-          your configured OmniRoute gateway for replies. Working sessions expire
-          after 30 days by default. Browser copies remain until you clear
-          browser storage. Provider processing and retention depend on the
-          gateway and its upstream services. You can pause at any time or type
-          instead.
+          it into text. Conversation text is stored on this computer and sent to
+          the configured AI model provider (Claude by default) for replies.
+          Conversations are deleted after {s.retentionDays} days without a new
+          message, or when you start a new conversation. Browser copies remain
+          until you clear browser storage. Provider processing and retention
+          depend on the gateway and its upstream services. You can pause at any
+          time or type instead.
         </p>
         <div className="actions">
           <button
@@ -87,6 +88,34 @@ export function WorkspaceDialogs() {
             onClick={() => a.setDialog(null)}
           >
             Decide later
+          </button>
+        </div>
+      </Dialog>
+      <Dialog
+        id="new-conversation"
+        aria-labelledby="new-conversation-title"
+        open={s.dialog === "new-conversation"}
+        onDismiss={() => a.setDialog(null)}
+      >
+        <h2 id="new-conversation-title">Start a new conversation?</h2>
+        <p>
+          The current conversation will be deleted from this computer. Copy
+          anything you want to keep first.
+        </p>
+        <div className="actions">
+          <button
+            className="btn"
+            id="new-conversation-cancel"
+            onClick={() => a.setDialog(null)}
+          >
+            Keep current conversation
+          </button>
+          <button
+            className="btn primary"
+            id="new-conversation-confirm"
+            onClick={a.confirmNewConversation}
+          >
+            Delete and start new
           </button>
         </div>
       </Dialog>

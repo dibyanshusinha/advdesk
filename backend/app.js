@@ -14,7 +14,7 @@ export async function createApp() {
   const app = express();
   app.disable("x-powered-by");
   app.use(localAccess(serverConfig().port));
-  app.use(express.json({ limit: "256kb" }));
+  app.use(express.json({ limit: "4mb" }));
   const closeConversation = mountConversationRoutes(app);
   try {
     await mountFrontend(app);

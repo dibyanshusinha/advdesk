@@ -5,6 +5,9 @@
  */
 import { intro } from "../workspace/session.js";
 
+// Follow the browser's language; fall back to Indian English.
+const speechLanguage = () => navigator.language || "en-IN";
+
 // Browser resources live outside render state; every callback checks session ownership.
 export function createVoiceController({ get, update, add, respond }) {
   let recognition,
@@ -31,7 +34,8 @@ export function createVoiceController({ get, update, add, respond }) {
     pauseCapture();
     pendingVoiceTurn = false;
     pendingSpeech = null;
-    mode("paused");
+    if (get().busy) mode("processing", "Thinking…");
+    else mode("paused");
   }
   function finishResponse(text) {
     if (get().preferences.voice) {
@@ -68,12 +72,14 @@ export function createVoiceController({ get, update, add, respond }) {
     function play(index) {
       if (current !== generation || get().voiceMode !== "speaking") return;
       if (index >= chunks.length) {
-        if (active && !document.hidden) start();
+        // A message replayed while a reply is pending must not claim it is the user's turn.
+        if (get().busy) mode("processing", "Thinking…");
+        else if (active && !document.hidden) start();
         else mode("paused", "Your turn · Speak or type");
         return;
       }
       const utterance = new SpeechSynthesisUtterance(chunks[index]);
-      utterance.lang = "en-IN";
+      utterance.lang = speechLanguage();
       utterance.rate = 0.95;
       utterance.onend = () => play(index + 1);
       utterance.onerror = () => {
@@ -104,7 +110,7 @@ export function createVoiceController({ get, update, add, respond }) {
     }
     if (listening) return;
     recognition = new Recognition();
-    recognition.lang = "en-IN";
+    recognition.lang = speechLanguage();
     recognition.continuous = true;
     recognition.interimResults = true;
     const current = recognition,
@@ -201,6 +207,11 @@ export function createVoiceController({ get, update, add, respond }) {
     },
     allow() {
       update({ voiceConsent: true, dialog: null });
+      try {
+        localStorage.setItem("advdesk-voice-consent", "true");
+      } catch {
+        /* Consent is asked again next time if storage is unavailable. */
+      }
       active = true;
       speak(intro);
     },
