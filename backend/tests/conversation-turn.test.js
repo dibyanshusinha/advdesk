@@ -97,6 +97,21 @@ test("the prompt shows a short first reply and forbids pamphlet formatting", () 
   assert.match(prompt, /Never use markdown headings/);
 });
 
+test("the prompt asks for clarification, one step at a time, without self-undermining hedges", () => {
+  const prompt = readFileSync(
+    new URL("../features/conversation/reply-prompt.md", import.meta.url),
+    "utf8",
+  );
+  assert.match(prompt, /do not fit together, stop and clear that up/);
+  assert.match(prompt, /So the bike hit your car while you were driving\?/);
+  assert.match(prompt, /Never join two questions/);
+  assert.match(prompt, /make that the only question in that reply/);
+  assert.match(prompt, /single strongest first step/);
+  assert.match(prompt, /JH 01 AB 1234/);
+  assert.match(prompt, /Do not add reflexive disclaimers/);
+  assert.doesNotMatch(prompt, /must be confirmed with a local lawyer/);
+});
+
 test("long conversations send only recent turns to the model and say so", async () => {
   const turns = [];
   for (let i = 0; i < 30; i++)
