@@ -1,7 +1,8 @@
 /**
  * SQLite storage for resumable working sessions and original transcript revisions.
  * Session JSON is private runtime data, never a static asset.
- * Legacy upload bytes remain readable for old stored sessions; new sessions have no uploads.
+ * Legacy upload bytes remain readable for old stored sessions. Photos shared in a
+ * conversation live in their own table so each turn does not rewrite them.
  * Each save writes state and, after an edit, a transcript snapshot in one transaction.
  */
 import { DatabaseSync } from "node:sqlite";
@@ -20,7 +21,18 @@ export function createSessionStore(
   if (path !== ":memory:") chmodSync(path, 0o600);
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
     CREATE TABLE IF NOT EXISTS intake_sessions (id TEXT PRIMARY KEY, expires INTEGER NOT NULL, state TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS intake_history (id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, revision INTEGER NOT NULL, recorded_at TEXT NOT NULL, turns TEXT NOT NULL, UNIQUE(session_id, revision));`);
+    CREATE TABLE IF NOT EXISTS intake_history (id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, revision INTEGER NOT NULL, recorded_at TEXT NOT NULL, turns TEXT NOT NULL, UNIQUE(session_id, revision));
+    CREATE TABLE IF NOT EXISTS intake_files (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, media_type TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, created INTEGER NOT NULL, bytes BLOB NOT NULL);
+    CREATE INDEX IF NOT EXISTS intake_files_session ON intake_files(session_id);`);
+  const addFile = db.prepare(
+    "INSERT INTO intake_files VALUES (?, ?, ?, ?, ?, ?, ?)",
+  );
+  const getFile = db.prepare(
+    "SELECT id, media_type AS mediaType, kind, name, created, bytes FROM intake_files WHERE id = ? AND session_id = ?",
+  );
+  const countFiles = db.prepare(
+    "SELECT COUNT(*) AS n FROM intake_files WHERE session_id = ?",
+  );
   const get = db.prepare(
     "SELECT state FROM intake_sessions WHERE id = ? AND expires > ?",
   );
@@ -88,11 +100,26 @@ export function createSessionStore(
       try {
         db.prepare("DELETE FROM intake_sessions WHERE id=?").run(id);
         db.prepare("DELETE FROM intake_history WHERE session_id=?").run(id);
+        db.prepare("DELETE FROM intake_files WHERE session_id=?").run(id);
         db.exec("COMMIT");
       } catch (error) {
         db.exec("ROLLBACK");
         throw error;
       }
+    },
+    /** Store a shared photo; `buffer` holds its bytes. */
+    addFile({ id, sessionId, mediaType, kind, name, buffer }) {
+      addFile.run(id, sessionId, mediaType, kind, name, Date.now(), buffer);
+    },
+    /** A photo belonging to this session, or undefined. */
+    getFile(sessionId, id) {
+      const row = getFile.get(id, sessionId);
+      if (!row) return undefined;
+      const { bytes, ...file } = row;
+      return { ...file, buffer: Buffer.from(bytes) };
+    },
+    countFiles(sessionId) {
+      return countFiles.get(sessionId).n;
     },
     history(id) {
       return db
@@ -107,6 +134,10 @@ export function createSessionStore(
       try {
         db.prepare(
           "DELETE FROM intake_history WHERE session_id IN (SELECT id FROM intake_sessions WHERE expires <= ?)",
+        ).run(Date.now());
+        // Photos go with their conversation, including any left by a deleted one.
+        db.prepare(
+          "DELETE FROM intake_files WHERE session_id NOT IN (SELECT id FROM intake_sessions WHERE expires > ?)",
         ).run(Date.now());
         db.prepare("DELETE FROM intake_sessions WHERE expires <= ?").run(
           Date.now(),

@@ -1,5 +1,5 @@
 /**
- * Text-only model adapters. Each returns { content, truncated } or throws an
+ * Model adapters for text and photos. Each returns { content, truncated } or throws an
  * error with a stable `code`; raw provider responses and credentials stay here.
  */
 import Anthropic from "@anthropic-ai/sdk";
@@ -47,7 +47,23 @@ async function requestClaude(transport, { model, system, messages, signal }) {
         system: [
           { type: "text", text: system, cache_control: { type: "ephemeral" } },
         ],
-        messages,
+        messages: messages.map(({ role, content }) => ({
+          role,
+          content: Array.isArray(content)
+            ? content.map((part) =>
+                part.type === "image"
+                  ? {
+                      type: "image",
+                      source: {
+                        type: "base64",
+                        media_type: part.mediaType,
+                        data: part.data,
+                      },
+                    }
+                  : part,
+              )
+            : content,
+        })),
         ...(effort ? { output_config: { effort } } : {}),
         // If a safety classifier declines, retry on a suitable model in the same call.
         ...(fallbacks
@@ -133,7 +149,24 @@ async function requestOpenAICompatible(
     },
     body: JSON.stringify({
       model,
-      messages: [{ role: "system", content: system }, ...messages],
+      messages: [
+        { role: "system", content: system },
+        ...messages.map(({ role, content }) => ({
+          role,
+          content: Array.isArray(content)
+            ? content.map((part) =>
+                part.type === "image"
+                  ? {
+                      type: "image_url",
+                      image_url: {
+                        url: `data:${part.mediaType};base64,${part.data}`,
+                      },
+                    }
+                  : part,
+              )
+            : content,
+        })),
+      ],
       ...(openai ? { store: false } : {}),
       stream: false,
       max_tokens: MAX_REPLY_TOKENS,

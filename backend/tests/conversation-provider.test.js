@@ -259,3 +259,52 @@ test("only OpenAI's own API receives the OpenAI-only store field", async () => {
         }, request),
     );
 });
+
+const photoRequest = {
+  system: "Policy text",
+  signal: AbortSignal.timeout(10000),
+  messages: [
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "[The person attached: 1 photo.]" },
+        { type: "image", mediaType: "image/jpeg", data: "/9j/AA==" },
+        { type: "text", text: "This is the scratch" },
+      ],
+    },
+  ],
+};
+
+test("photos reach Claude as base64 image blocks", async () => {
+  await requestCompletion(async (_url, init) => {
+    const [message] = JSON.parse(init.body).messages;
+    assert.deepEqual(message.content[1], {
+      type: "image",
+      source: { type: "base64", media_type: "image/jpeg", data: "/9j/AA==" },
+    });
+    assert.equal(message.content[2].text, "This is the scratch");
+    return json(claudeMessage("I can see a scratch."));
+  }, photoRequest);
+});
+
+test("photos reach an OpenAI-compatible endpoint as data URLs", async () => {
+  await withEnv(
+    {
+      ADVDESK_MODEL_PROVIDER: "openai-compatible",
+      ADVDESK_MODEL: "vision-model",
+      ADVDESK_OPENAI_BASE_URL: "http://127.0.0.1:11434/v1",
+    },
+    async () => {
+      await requestCompletion(async (_url, init) => {
+        const message = JSON.parse(init.body).messages[1];
+        assert.deepEqual(message.content[1], {
+          type: "image_url",
+          image_url: { url: "data:image/jpeg;base64,/9j/AA==" },
+        });
+        return json({
+          choices: [{ finish_reason: "stop", message: { content: "Seen" } }],
+        });
+      }, photoRequest);
+    },
+  );
+});
