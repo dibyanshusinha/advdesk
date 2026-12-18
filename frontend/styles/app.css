@@ -1798,3 +1798,54 @@ body.reduce-motion * {
 .app:has(#conversation:not([hidden])) {
   padding-bottom: calc(20px + env(safe-area-inset-bottom));
 }
+
+.turn-photos,
+.pending-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.turn-photos {
+  grid-column: 1;
+  margin-bottom: 6px;
+}
+
+.turn-photos img,
+.pending-photos img {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #151044;
+}
+
+.pending-photos {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+}
+
+.pending-photos li {
+  position: relative;
+}
+
+.pending-photos button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 22px;
+  min-width: 0;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  line-height: 1;
+  border: 0;
+  border-radius: 50%;
+  background: #202036;
+  color: white;
+  cursor: pointer;
+}

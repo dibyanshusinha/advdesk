@@ -38,7 +38,7 @@ test("one plain-text model call answers with context and no intake metadata", as
     calls++;
     const body = JSON.parse(init.body);
     assert.deepEqual(body.messages, turns);
-    assert.match(body.system[0].text, /conversation only/);
+    assert.match(body.system[0].text, /cannot open other documents/);
     return answer(
       "Keep the payment record and request a delivery date or refund in writing.",
     );
@@ -81,7 +81,7 @@ test("the model is told to interview like an advocate: one question, find the go
       return answer("I'm sorry, that sounds scary. Are you hurt?");
     },
   );
-  assert.match(system, /experienced advocate/);
+  assert.match(system, /experienced, practising advocate/);
   assert.match(system, /one question per reply/i);
   assert.match(system, /What they want/);
   assert.match(system, /never help exaggerate/);
@@ -106,7 +106,7 @@ test("the prompt asks for clarification, one step at a time, without self-underm
   assert.match(prompt, /So the bike hit your car while you were driving\?/);
   assert.match(prompt, /Never join two questions/);
   assert.match(prompt, /make that the only question in that reply/);
-  assert.match(prompt, /single strongest first step/);
+  assert.match(prompt, /one decisive, compact recommendation/);
   assert.match(prompt, /JH 01 AB 1234/);
   assert.match(prompt, /Do not add reflexive disclaimers/);
   assert.doesNotMatch(prompt, /must be confirmed with a local lawyer/);
@@ -159,4 +159,59 @@ test("a reply cut at the token limit is returned with a note, within limits", as
   assert.equal(result.truncated, true);
   assert.ok(result.reply.length <= REPLY_MAX);
   assert.match(result.reply, /Ask me to continue/);
+});
+
+test("photos become labelled image parts, newest first within the budget", async () => {
+  const { modelMessages, MAX_IMAGES_PER_REPLY } =
+    await import("../features/conversation/conversation.js");
+  const ids = Array.from(
+    { length: MAX_IMAGES_PER_REPLY + 2 },
+    (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+  );
+  const file = (kind) => ({
+    mediaType: "image/jpeg",
+    kind,
+    buffer: Buffer.from("img"),
+  });
+  const turns = [
+    { role: "user", content: "Old photos", attachments: ids.slice(0, 2) },
+    { role: "assistant", content: "Thanks." },
+    {
+      role: "user",
+      content: "",
+      attachments: ids.slice(2, 6),
+    },
+    { role: "assistant", content: "And?" },
+    { role: "user", content: "More", attachments: ids.slice(6) },
+  ];
+  const messages = modelMessages(turns, (id) =>
+    file(ids.indexOf(id) >= 2 && ids.indexOf(id) < 6 ? "video-frame" : "photo"),
+  );
+  assert.match(
+    messages[0].content[0].text,
+    /2 earlier attachments are not shown/,
+  );
+  assert.equal(messages[0].content.length, 2);
+  assert.match(
+    messages[2].content[0].text,
+    /4 still frames taken from a video/,
+  );
+  assert.equal(messages[2].content.filter((p) => p.type === "image").length, 4);
+  assert.equal(messages[1].content, "Thanks.");
+  assert.equal(messages[4].content.at(-1).text, "More");
+});
+
+test("the prompt asks for photos, weighs routes by stakes and cites only real law", () => {
+  const prompt = readFileSync(
+    new URL("../features/conversation/reply-prompt.md", import.meta.url),
+    "utf8",
+  );
+  assert.match(prompt, /attach photos or a short video/);
+  assert.match(prompt, /Weigh every route against the amount at stake/);
+  assert.match(prompt, /Police often delay or discourage/);
+  assert.match(prompt, /Bharatiya Nyaya Sanhita/);
+  assert.match(prompt, /Never invent a case name/);
+  assert.match(prompt, /the police decide whether to register it/);
+  assert.match(prompt, /do not raise it again/);
+  assert.doesNotMatch(prompt, /do not ask the user to upload files/);
 });

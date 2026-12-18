@@ -60,3 +60,9 @@ export function completionUrl() {
     throw configError("Invalid ADVDESK_OPENAI_BASE_URL");
   return `${base.href.replace(/\/+$/, "")}/chat/completions`;
 }
+
+/** Whether the model is sent shared photos (ADVDESK_MODEL_VISION=false turns this off). */
+export function visionEnabled() {
+  const value = process.env.ADVDESK_MODEL_VISION?.trim().toLowerCase();
+  return !["false", "0", "no", "off"].includes(value || "");
+}

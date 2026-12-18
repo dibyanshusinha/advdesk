@@ -6,10 +6,12 @@
 import { api } from "../../shared/api.js";
 import { readLocal } from "../../shared/storage.js";
 import { createVoiceController } from "../voice/voice-controller.js";
-import { restoreSession, snapshot, userText } from "./session.js";
+import { keepTurn, restoreSession, snapshot, userText } from "./session.js";
+import { prepareFile } from "./attachments.js";
 
 // Keep in step with backend/features/conversation/conversation.js.
 const USER_TURN_MAX = 12000;
+const MAX_ATTACHMENTS_PER_TURN = 8;
 const MAX_TURNS = 400;
 const MAX_CONVERSATION_CHARS = 1000000;
 
@@ -36,6 +38,8 @@ export function createWorkspace() {
     liveTranscript: "",
     voiceConsent: readLocal("advdesk-voice-consent", false) === true,
     retentionDays: 30,
+    attachmentsEnabled: false,
+    uploading: false,
     sendAnswer: false,
     dialog: null,
     conflictAccount: null,
@@ -85,7 +89,7 @@ export function createWorkspace() {
     persist();
   }
   function loadSaved(value, { sameText = false } = {}) {
-    const turns = value.turns.map(({ role, content }) => ({ role, content }));
+    const turns = value.turns.map(keepTurn);
     const answered = Boolean(value.reply) && turns.at(-1)?.role === "user";
     if (answered) turns.push({ role: "assistant", content: value.reply });
     const unanswered = turns.at(-1)?.role === "user";
@@ -195,7 +199,12 @@ export function createWorkspace() {
       }
       if (!current()) return;
       if (error.status === 410)
-        update({ sessionId: null, serverRevision: 0, pendingRequest: null });
+        update({
+          sessionId: null,
+          serverRevision: 0,
+          pendingRequest: null,
+          attachments: [],
+        });
       update({
         retry: true,
         voiceMode: "paused",
@@ -212,9 +221,55 @@ export function createWorkspace() {
       }
     }
   }
+  // Upload picked photos (or frames from a video) so the next message can refer to them.
+  async function attach(files) {
+    if (!files.length || state.uploading) return;
+    update({ uploading: true, status: "Adding your photos…" });
+    try {
+      if (!state.sessionId) {
+        const result = await api("/session", { method: "POST" });
+        update({
+          sessionId: result.sessionId,
+          serverRevision: result.revision,
+          pendingRequest: null,
+        });
+      }
+      for (const file of files) {
+        const uploads = await prepareFile(file);
+        if (
+          state.attachments.length + uploads.length >
+          MAX_ATTACHMENTS_PER_TURN
+        )
+          throw new Error(
+            "That is as many photos as one message can hold. Send these first.",
+          );
+        for (const upload of uploads) {
+          const { fileId } = await api(`/session/${state.sessionId}/files`, {
+            body: upload,
+          });
+          update({
+            attachments: [
+              ...state.attachments,
+              { id: fileId, name: upload.name },
+            ],
+          });
+          persist();
+        }
+      }
+      update({
+        page: "conversation",
+        status: "Photos added. Add a note if you like, then send.",
+      });
+    } catch (error) {
+      update({ status: error.message || "Could not add that file." });
+    } finally {
+      update({ uploading: false });
+    }
+  }
   function add(text, { fromVoice = false, append = false } = {}) {
     text = text.trim();
-    if (!text) return false;
+    const attachments = state.attachments.map((file) => file.id);
+    if (!text && !attachments.length) return false;
     if (text.length > USER_TURN_MAX) {
       update({ status: "This message is too long. Split it into parts." });
       return false;
@@ -234,24 +289,42 @@ export function createWorkspace() {
     }
     cancel();
     const turns = [...state.turns];
-    if (fromVoice && append && turns.at(-1)?.role === "user") {
-      if (turns.at(-1).content.length + text.length + 1 > USER_TURN_MAX) {
+    const last = turns.at(-1);
+    if (fromVoice && append && last?.role === "user") {
+      if (last.content.length + text.length + 1 > USER_TURN_MAX) {
         update({ status: "Send this answer before continuing." });
+        return false;
+      }
+      const joined = [...(last.attachments || []), ...attachments];
+      if (joined.length > MAX_ATTACHMENTS_PER_TURN) {
+        update({ status: "Send this answer before adding more photos." });
         return false;
       }
       turns[turns.length - 1] = {
         role: "user",
-        content: turns.at(-1).content + " " + text,
+        content: last.content ? last.content + " " + text : text,
+        ...(joined.length ? { attachments: joined } : {}),
       };
-    } else turns.push({ role: "user", content: text });
+    } else
+      turns.push({
+        role: "user",
+        content: text,
+        ...(attachments.length ? { attachments } : {}),
+      });
     replaceTurns(turns);
-    update({ page: "conversation", sendAnswer: false });
+    update({ page: "conversation", sendAnswer: false, attachments: [] });
+    persist();
     if (!fromVoice) respond();
     return true;
   }
   const voice = createVoiceController({ get, update, add, respond });
   const actions = {
     add,
+    attach,
+    removeAttachment(id) {
+      update({ attachments: state.attachments.filter((f) => f.id !== id) });
+      persist();
+    },
     respond,
     stop,
     navigate(page) {
@@ -346,9 +419,7 @@ export function createWorkspace() {
       if (index < 0) return;
       // Later assistant replies refer to superseded text; regenerate them from the correction.
       const turns = state.turns
-        .map((turn, i) =>
-          i === index ? { role: "user", content: text } : turn,
-        )
+        .map((turn, i) => (i === index ? { ...turn, content: text } : turn))
         .filter((turn, i) => turn.role === "user" || i < index);
       replaceTurns(turns);
       update({ editIndex: null, dialog: null });
@@ -383,8 +454,10 @@ export function createWorkspace() {
       disposed = false;
       const controller = new AbortController();
       api("/settings", { signal: controller.signal })
-        .then(({ retentionDays }) => {
-          if (!disposed && retentionDays) update({ retentionDays });
+        .then(({ retentionDays, attachments }) => {
+          if (disposed) return;
+          if (retentionDays) update({ retentionDays });
+          update({ attachmentsEnabled: attachments === true });
         })
         .catch(() => {
           /* The consent text falls back to the default period. */
@@ -419,6 +492,7 @@ export function createWorkspace() {
                 sessionId: null,
                 serverRevision: 0,
                 pendingRequest: null,
+                attachments: [],
               });
               persist();
             }
