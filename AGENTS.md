@@ -41,4 +41,4 @@ No formal commit convention is established. Use concise, imperative subjects des
 
 ## Security & Configuration
 
-Copy `env/.env.example` to `env/.env`; keep API keys on the backend. Never commit secrets, uploaded evidence, or runtime databases, and never publicly serve `db/`. Preserve the loopback host/origin checks and the rule that the server only accepts assistant replies it generated.
+Copy `env/.env.example` to `env/.env`; keep API keys on the backend. Never commit secrets, uploaded evidence, or runtime databases, and never publicly serve `db/`. Preserve the loopback host/origin checks (in a codespace they also admit its own forwarded address, whose port must stay private) and the rule that the server only accepts assistant replies it generated.

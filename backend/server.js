@@ -6,9 +6,11 @@ import { createApp } from "./app.js";
 import { serverConfig } from "./config/server.js";
 
 const app = await createApp();
-const { port, host } = serverConfig();
+const { port, host, forwardedHost } = serverConfig();
 const server = app.listen(port, host, () =>
-  console.log(`AdvDesk: http://${host}:${port}`),
+  console.log(
+    `AdvDesk: ${forwardedHost ? `https://${forwardedHost}` : `http://${host}:${port}`}`,
+  ),
 );
 server.on("error", async (error) => {
   console.error("Server could not start:", error.code || error.name);

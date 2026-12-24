@@ -17,6 +17,15 @@ npm run dev
 
 Open [AdvDesk](http://127.0.0.1:3002). `npm start` builds and serves the production app. Development provides Vite hot reload and watched Express on the same loopback origin. `npm run check:llm` sends one fictional message to confirm the model connection.
 
+### From a phone, on your GitHub account
+
+GitHub Codespaces can run the whole app behind your GitHub sign-in.
+
+1. Open [Create codespace](https://codespaces.new/dibyanshusinha/advdesk), pick the branch, and fill in `ANTHROPIC_API_KEY` under the recommended secrets. For another provider, fill in the four `ADVDESK_` values instead. Never put a key in the repository.
+2. Wait for the terminal to print `AdvDesk: https://…-3002.app.github.dev`, then open that address.
+
+Keep port 3002 **private** in the Ports tab: AdvDesk has no login of its own, so a public port would let anyone who has the address use it and spend your model credits. The address works only while the codespace runs; it stops when idle, and opening it again from [your codespaces](https://github.com/codespaces) restarts the app. Conversations stay in the codespace until they expire or you delete it.
+
 Type or speak, edit a statement, retry a failed reply, or resume the active chat after reload. A reply that was still being prepared when you reloaded is collected automatically. Each message uses one model call with the recent conversation; very long conversations stay stored in full, and only the most recent part (`ADVDESK_MODEL_CONTEXT_CHARS`) is sent to the model. Change assistant behaviour in [`reply-prompt.md`](backend/features/conversation/reply-prompt.md).
 
 ## Code map
@@ -47,7 +56,7 @@ API tests need local sockets. Browser checks use Chrome on port 3019, mocked rep
 
 ## Stored data
 
-The app remains local-only and single-user. Working text and history survive server restarts in `db/data/intake.sqlite`. A conversation is deleted 30 days after its last message by default (configurable 1–90 days), or immediately when you start a new conversation. The active browser chat is retained in session storage. Browser speech services and the model provider may process conversation/audio remotely according to their own settings.
+The app remains single-user: it listens on loopback only, reached from this computer or through your own private codespace port. Working text and history survive server restarts in `db/data/intake.sqlite`. A conversation is deleted 30 days after its last message by default (configurable 1–90 days), or immediately when you start a new conversation. The active browser chat is retained in session storage. Browser speech services and the model provider may process conversation/audio remotely according to their own settings.
 
 The server only accepts assistant replies it generated itself (or, when continuing an expired conversation in a fresh session, replies imported from the browser copy, which are recorded as imported). Transcript history keeps the original text and every version before an edit or deletion.
 
