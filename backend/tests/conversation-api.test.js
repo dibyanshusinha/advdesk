@@ -374,6 +374,7 @@ test("expiry moves forward with each message and settings report the period", as
   app.locals.converse = reply;
   assert.deepEqual((await get("/api/conversation/settings")).body, {
     retentionDays: 30,
+    attachments: true,
   });
   const id = await session();
   const stored = app.locals.sessionStore.get(id);
@@ -400,4 +401,53 @@ test("many retries and edits never lock a conversation", async () => {
   assert.ok(
     Object.keys(app.locals.sessionStore.get(id).requestLedger).length <= 1,
   );
+});
+
+const JPEG = Buffer.from("ffd8ffe000104a464946", "hex").toString("base64");
+
+test("photos are shared with one conversation and sent to the model with the message", async () => {
+  const id = await session();
+  const other = await session();
+  const upload = await post(`/api/conversation/session/${id}/files`, {
+    mediaType: "image/jpeg",
+    kind: "photo",
+    name: "scratch.jpg",
+    data: JPEG,
+  });
+  assert.equal(upload.status, 200);
+  const { fileId } = upload.body;
+  const image = await get(`/api/conversation/session/${id}/files/${fileId}`);
+  assert.equal(image.status, 200);
+  assert.equal(image.headers["content-type"], "image/jpeg");
+  assert.equal(
+    (await get(`/api/conversation/session/${other}/files/${fileId}`)).status,
+    404,
+  );
+  let loaded;
+  app.locals.converse = async (input, _transport, loadFile) => {
+    loaded = loadFile(input.turns[0].attachments[0]);
+    return { reply: "I can see the scratch. How long is it?" };
+  };
+  const body = input(id, "");
+  body.turns[0].attachments = [fileId];
+  const result = await post("/api/conversation", body);
+  assert.equal(result.status, 200);
+  assert.equal(loaded.mediaType, "image/jpeg");
+  assert.equal(loaded.kind, "photo");
+  const foreign = input(other, "Look");
+  foreign.turns[0].attachments = [fileId];
+  const rejected = await post("/api/conversation", foreign);
+  assert.equal(rejected.status, 400);
+  assert.equal(rejected.body.code, "UNKNOWN_ATTACHMENT");
+});
+
+test("uploads must really be images and an empty message needs a photo", async () => {
+  const id = await session();
+  const fake = await post(`/api/conversation/session/${id}/files`, {
+    mediaType: "image/png",
+    kind: "photo",
+    data: Buffer.from("not an image").toString("base64"),
+  });
+  assert.equal(fake.status, 400);
+  assert.equal((await post("/api/conversation", input(id, "  "))).status, 400);
 });

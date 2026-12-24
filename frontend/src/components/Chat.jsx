@@ -1,5 +1,5 @@
 /**
- * Render conversation turns with scrolling and message edit/delete controls.
+ * Render conversation turns, shared photos, scrolling and message edit/delete controls.
  */
 import { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "../app/workspace-context.jsx";
@@ -39,7 +39,19 @@ export function Chat() {
               <strong>
                 {turn.role === "user" ? "YOU" : "ADVDESK · AI ASSISTANT"}
               </strong>
-              <p>{turn.content}</p>
+              {turn.attachments?.length > 0 && (
+                <div className="turn-photos">
+                  {turn.attachments.map((id, i) => (
+                    <img
+                      key={id}
+                      src={`/api/conversation/session/${s.sessionId}/files/${id}`}
+                      alt={`Shared photo ${i + 1}`}
+                      loading="lazy"
+                    />
+                  ))}
+                </div>
+              )}
+              {turn.content && <p>{turn.content}</p>}
               <div className="turn-controls">
                 {index >= 0 && (
                   <details className="turn-menu" open={menu === index}>

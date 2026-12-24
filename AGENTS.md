@@ -7,7 +7,7 @@ AdvDesk is a local, single-user voice and text legal-support chat built with Nod
 - `backend/server.js`: server startup; `backend/app.js` composes middleware and routes.
 - `backend/features/conversation/`: session API (`controller.js`), conversation turn and limits (`conversation.js`), reply policy (`reply-prompt.md`), model settings and adapters (`model-config.js`, `model-provider.js`).
 - `backend/tests/`: regression tests and fixtures.
-- `db/intake-sessions.js`: SQLite session persistence; `db/data/` holds private runtime data.
+- `db/intake-sessions.js`: SQLite session persistence, including photos shared in a conversation (deleted with it); `db/data/` holds private runtime data.
 - `backend/scripts/`: build-time syntax check, development launcher and the optional live model check.
 - `frontend/tests/`: browser checks; `db/tests/`: database regression tests.
 - `docs/architecture/`: implementation specifications.

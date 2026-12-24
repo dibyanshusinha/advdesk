@@ -5,11 +5,12 @@
 import { useWorkspace } from "../app/workspace-context.jsx";
 import { Chat } from "../components/Chat.jsx";
 import { VoiceOrb } from "../components/VoiceOrb.jsx";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 export function ConversationPage() {
   const { state: s, actions: a } = useWorkspace();
   const [message, setMessage] = useState("");
+  const picker = useRef(null);
   return (
     <section
       className="conversation"
@@ -72,6 +73,25 @@ export function ConversationPage() {
             </svg>
           </button>
         </div>
+        {s.attachments.length > 0 && (
+          <ul className="pending-photos" aria-label="Photos to send">
+            {s.attachments.map((file, i) => (
+              <li key={file.id}>
+                <img
+                  src={`/api/conversation/session/${s.sessionId}/files/${file.id}`}
+                  alt={file.name || `Photo ${i + 1}`}
+                />
+                <button
+                  type="button"
+                  aria-label={`Remove ${file.name || `photo ${i + 1}`}`}
+                  onClick={() => a.removeAttachment(file.id)}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <form
           className="composer"
           id="message-form"
@@ -80,16 +100,59 @@ export function ConversationPage() {
             if (a.add(message)) setMessage("");
           }}
         >
+          {s.attachmentsEnabled && (
+            <>
+              <input
+                ref={picker}
+                id="attach-input"
+                type="file"
+                accept="image/*,video/*"
+                multiple
+                hidden
+                onChange={(event) => {
+                  a.attach([...event.target.files]);
+                  event.target.value = "";
+                }}
+              />
+              <button
+                type="button"
+                id="attach"
+                aria-label="Add photos or video"
+                title="Add photos or video"
+                disabled={s.uploading}
+                onClick={() => picker.current.click()}
+              >
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M21 12.5 12.6 20.9a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8" />
+                </svg>
+              </button>
+            </>
+          )}
           <input
             id="message"
             aria-label="Your message"
             placeholder="Type instead…"
             maxLength="12000"
-            required
+            required={s.attachments.length === 0}
             value={message}
             onChange={(event) => setMessage(event.target.value)}
           />
-          <button type="submit" aria-label="Send reply" title="Send reply">
+          <button
+            type="submit"
+            aria-label="Send reply"
+            title="Send reply"
+            disabled={s.uploading}
+          >
             <svg
               width="20"
               height="20"
