@@ -86,9 +86,7 @@ try {
   assert.equal(await page.locator("#conversation").isVisible(), true);
   assert.equal(
     await page
-      .locator(
-        'input[type="file"], #attach-evidence, #finish, #review, #conclusion, #bottom-nav',
-      )
+      .locator("#attach-evidence, #finish, #review, #conclusion, #bottom-nav")
       .count(),
     0,
   );

@@ -1849,3 +1849,60 @@ body.reduce-motion * {
   color: white;
   cursor: pointer;
 }
+
+/* Keep the chat and message box on screen: the transcript scrolls, not the page. */
+.app:has(#conversation:not([hidden])) {
+  height: 100dvh;
+  min-height: 0;
+}
+
+/* The body has a 24px margin around the app at this width. */
+@media (min-width: 600px) {
+  .app:has(#conversation:not([hidden])) {
+    height: calc(100dvh - 48px);
+  }
+}
+
+.conversation .chat {
+  min-height: 0;
+}
+
+@media (max-width: 599px), (max-height: 760px) {
+  .app:has(#conversation:not([hidden])) {
+    padding: 8px 12px calc(12px + env(safe-area-inset-bottom));
+    padding-top: calc(8px + env(safe-area-inset-top));
+  }
+
+  .app:has(#conversation:not([hidden])) .toolbar {
+    padding: 4px 8px;
+  }
+
+  .conversation .voice-heading {
+    display: none;
+  }
+
+  .conversation .main-orb {
+    width: 76px;
+    margin: 6px auto 8px;
+  }
+
+  .conversation .state {
+    margin-bottom: 4px;
+  }
+
+  .conversation .chat {
+    padding: 10px 12px;
+  }
+
+  .conversation .composer-area {
+    padding: 10px 4px 0;
+  }
+}
+
+/* iPhones zoom the page when a focused field's text is smaller than 16px. */
+@media (pointer: coarse) {
+  .conversation .composer input,
+  dialog textarea {
+    font-size: 16px;
+  }
+}
