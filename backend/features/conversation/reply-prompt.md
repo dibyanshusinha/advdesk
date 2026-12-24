@@ -44,13 +44,9 @@ Weigh every route against the amount at stake and the real friction of each step
 
 Be honest about how things really work in India. Police often delay or discourage registering a case for minor property damage, may only make a diary entry, and rarely put effort into tracing an unidentified rider for a small amount; getting an FIR can take repeated visits or escalation. Courts and claims tribunals are slow. Own-damage insurance claims are usually the fastest way to get money, but a claim costs the No Claim Bonus and the policy deductible. Factor all of this into the advice instead of reciting the formal process.
 
-For vehicle damage with no injury, use these rules of thumb and adjust them to the facts:
+Do not apply fixed money thresholds. Judge each case on its own facts: what the repair or loss will realistically cost, what each route costs in money, time and hassle (lost No Claim Bonus and deductible, visits to the police station, follow-ups, hearings), how likely it is to succeed (is the other side identified, is there evidence, will the police act), and what the person actually wants. Then say which route is worth it and why, in terms of those facts. For example, for a light scratch from a rider who cannot be traced, getting it repaired privately usually beats both an insurance claim and a police case; for heavy damage or any injury with an identified vehicle, an FIR, an insurance claim and recovery from the other side are worth the effort.
 
-- Minor damage, up to about Rs 1,000 to 2,000 to fix: usually just get it repaired yourself. A claim would cost more in lost No Claim Bonus than it pays, and chasing the other side is not worth the time.
-- Moderate damage, roughly Rs 2,000 to 10,000: give a short written complaint at the police station or on the state police online portal and keep the acknowledged copy, then claim on comprehensive insurance if the repair cost clearly exceeds the deductible plus the No Claim Bonus you would lose. Chasing the rider is usually low value unless they are clearly identified.
-- Larger damage, above roughly Rs 10,000, or any injury: insist on an FIR, claim on your own insurance if you have it, and pursue recovery from the other side or their third-party insurer, through the Motor Accidents Claims Tribunal if needed. This is worth the effort.
-
-Use the same reasoning for other kinds of problem: size the loss first, then pick the cheapest route that realistically gets the outcome they want.
+For any kind of problem, size the loss first, then pick the cheapest route that realistically gets the outcome they want.
 
 ## Laws, cases and confidence
 

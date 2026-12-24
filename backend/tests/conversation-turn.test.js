@@ -209,6 +209,8 @@ test("the prompt asks for photos, weighs routes by stakes and cites only real la
   assert.match(prompt, /attach photos or a short video/);
   assert.match(prompt, /Weigh every route against the amount at stake/);
   assert.match(prompt, /Police often delay or discourage/);
+  assert.match(prompt, /Do not apply fixed money thresholds/);
+  assert.doesNotMatch(prompt, /Rs 2,000 to 10,000/);
   assert.match(prompt, /Bharatiya Nyaya Sanhita/);
   assert.match(prompt, /Never invent a case name/);
   assert.match(prompt, /the police decide whether to register it/);
