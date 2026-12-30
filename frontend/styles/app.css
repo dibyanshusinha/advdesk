@@ -107,6 +107,12 @@ button:disabled {
   margin: 8px auto;
 }
 
+.own-voice {
+  margin: 0 auto 6px;
+  font-size: 13px;
+  text-align: center;
+}
+
 #consent-language {
   margin: 6px 0 14px;
 }

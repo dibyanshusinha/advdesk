@@ -423,6 +423,22 @@ try {
 
   // Languages: listening, the reading voice and the reply all follow the choice.
   const languageContext = await browser.newContext();
+  // Stands in for the real voice, which would download its models.
+  await languageContext.route("**/voice/worker.js", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: `self.onmessage = ({ data: { type, id, text } }) => {
+        if (type === "load") {
+          postMessage({ type: "progress", loaded: 1, total: 4 });
+          setTimeout(() => postMessage({ type: "ready" }), 1500);
+        }
+        if (type !== "speak") return;
+        if (text.includes("fail")) return postMessage({ type: "error", id, message: "x" });
+        postMessage({ type: "audio", id, data: new Float32Array(4800) });
+        postMessage({ type: "end", id, speed: 2 });
+      };`,
+    }),
+  );
   await languageContext.addInitScript(() => {
     window.recognitions = [];
     window.SpeechRecognition = class {
@@ -489,14 +505,30 @@ try {
   const languageBody = (await languageReply).postDataJSON();
   assert.equal(languageBody.language, "english");
   assert.equal(languageBody.turns[0].content, "मेरा phone चोरी हो गया");
-  await spoken.waitForFunction(() => window.browserSpoke.length > 0);
+  // By now the own voice is ready, so it reads the reply and the browser does not.
   await spoken.waitForFunction(() => window.recognitions.length === 3);
   assert.deepEqual(await spoken.evaluate(() => window.recognitions), [
     "hi-IN",
     "en-IN",
     "en-IN",
   ]);
-  assert.equal(await spoken.evaluate(() => window.browserSpoke[0][0]), "en-IN");
+  assert.equal(await spoken.evaluate(() => window.browserSpoke.length), 0);
+  // Once AdvDesk's own voice is ready it reads replies, the browser only Hindi script.
+  await spoken.waitForFunction(
+    () => localStorage.getItem("advdesk-own-voice") !== null,
+  );
+  await spoken.evaluate(() => window.browserSpoke.splice(0));
+  const state = spoken.locator("#voice-state");
+  const play = async (n) => {
+    await spoken.getByLabel("Play message").nth(n).click();
+    await state.filter({ hasText: "Your turn" }).waitFor();
+  };
+  await play(2);
+  assert.equal(await spoken.evaluate(() => window.browserSpoke.length), 0);
+  await play(1);
+  assert.deepEqual(await spoken.evaluate(() => window.browserSpoke.splice(0)), [
+    ["hi-IN", "मेरा phone चोरी हो गया"],
+  ]);
   await languageContext.close();
   assert.deepEqual(errors, []);
   console.log(

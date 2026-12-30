@@ -32,6 +32,12 @@ export function ConversationPage() {
         {s.status}
       </p>
       <LanguagePicker id="language" />
+      {s.preferences.voice && s.ownVoice === "loading" && (
+        <p className="note own-voice" id="own-voice" role="status">
+          Getting AdvDesk’s own voice ready, first time only…{" "}
+          {s.ownVoicePercent}%
+        </p>
+      )}
       <button
         type="button"
         className="btn subtle interrupt"

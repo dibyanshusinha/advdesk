@@ -49,6 +49,9 @@ export function createWorkspace() {
     voiceConsent: readLocal("advdesk-voice-consent", false) === true,
     retentionDays: 30,
     attachmentsEnabled: false,
+    // AdvDesk's own voice: off, loading, ready or unavailable.
+    ownVoice: "off",
+    ownVoicePercent: 0,
     uploading: false,
     sendAnswer: false,
     dialog: null,
