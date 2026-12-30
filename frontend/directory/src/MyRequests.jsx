@@ -48,8 +48,11 @@ export function MyRequests({ mine, setMine, end, busy: ending }) {
               <ContactLinks contact={request.contact} />
               <p>
                 They can now see your name and phone number. Send them your
-                matter yourself: open it in AdvDesk, then use Share or Save as
-                PDF.
+                matter yourself:{" "}
+                <a href={`${import.meta.env.INTERVIEW_PAGE}#matter`}>
+                  open your matter
+                </a>
+                , then use Share or Save as PDF.
               </p>
             </>
           )}

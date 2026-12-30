@@ -1,11 +1,12 @@
-/** Sign in, or create an account, with an email address and a password. */
+/** The login page. Clients have no account; advocates use an email address and password. */
 import { useState } from "react";
+import { RoleChoice } from "../../src/components/SiteHeader.jsx";
 import { api, advocate } from "./api.js";
 import { ErrorText } from "./ErrorText.jsx";
 import { useAction } from "./use-action.js";
 
 export function SignIn({ onSignedIn }) {
-  const [creating, setCreating] = useState(true);
+  const [creating, setCreating] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const { busy, error, run } = useAction();
@@ -18,13 +19,25 @@ export function SignIn({ onSignedIn }) {
   });
   return (
     <>
-      <h1>For advocates</h1>
-      <p className="note">
-        Create your profile, free. Once we have checked your enrolment, clients
-        nearby with a matching case can send you a request, and you accept or
-        decline. Clients can see every advocate who fits, and AdvDesk picks a
-        few to show first.
-      </p>
+      <h1>{creating ? "Create your advocate account" : "Log in"}</h1>
+      <RoleChoice
+        role="advocate"
+        client={import.meta.env.INTERVIEW_PAGE}
+        advocate="./"
+      />
+      {!creating && (
+        <p className="note">
+          This login is for advocates. Clients do not need an account.
+        </p>
+      )}
+      {creating && (
+        <p className="note">
+          Create your profile, free. Once we have checked your enrolment,
+          clients nearby with a matching case can send you a request, and you
+          accept or decline. Clients can see every advocate who fits, and
+          AdvDesk picks a few to show first.
+        </p>
+      )}
       <form className="card" onSubmit={submit}>
         <label>
           Your email
@@ -36,7 +49,7 @@ export function SignIn({ onSignedIn }) {
             value={email}
             onChange={(event) => setEmail(event.target.value)}
           />
-          <small>For signing in only. Clients do not see it.</small>
+          <small>For logging in only. Clients do not see it.</small>
         </label>
         <label>
           Password
@@ -57,10 +70,12 @@ export function SignIn({ onSignedIn }) {
         </label>
         <div className="actions">
           <button className="primary" disabled={busy}>
-            {creating ? "Create account" : "Sign in"}
+            {creating ? "Create account" : "Log in"}
           </button>
           <button type="button" onClick={() => setCreating(!creating)}>
-            {creating ? "I already have an account" : "I am new here"}
+            {creating
+              ? "I already have an account"
+              : "I am new here: create an account"}
           </button>
         </div>
         <ErrorText error={error} />

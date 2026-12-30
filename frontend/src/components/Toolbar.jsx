@@ -1,16 +1,15 @@
-/** Keep conversation navigation and spoken-reply preference within reach. */
+/** The bar under the header: keep conversation navigation and spoken-reply preference within reach. */
 import { useWorkspace } from "../app/workspace-context.jsx";
 export function Toolbar() {
   const { state: s, actions: a } = useWorkspace();
   return (
-    <header className="toolbar">
+    <div className="toolbar" hidden={s.page === "welcome"}>
       <button
         className="round"
         id="back"
         onClick={() =>
           a.navigate(s.page === "matter" ? "conversation" : "welcome")
         }
-        hidden={s.page === "welcome"}
         aria-label={
           s.page === "matter"
             ? "Back to the conversation"
@@ -19,7 +18,6 @@ export function Toolbar() {
       >
         ←
       </button>
-      <strong id="header-name">AdvDesk</strong>
       <button
         className="btn subtle"
         id="voice-output"
@@ -29,6 +27,6 @@ export function Toolbar() {
       >
         Spoken replies {s.preferences.voice ? "on" : "off"}
       </button>
-    </header>
+    </div>
   );
 }

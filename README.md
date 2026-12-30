@@ -56,10 +56,10 @@ Type or speak, edit a statement, retry a failed reply, or resume the active chat
 
 ## Advocate directory
 
-A separate site with its own server and database. `npm run dev` starts it next to the conversation app. It has three sides:
+Clients and advocates use one site, at <http://127.0.0.1:3002>, with the same header on every page. Behind it, the directory has its own server and database, which `npm run dev` also starts. It has three sides:
 
 - **Clients** reach it only from a prepared matter. They see the advocates who fit, send requests, and choose one who accepts; only then are contact details exchanged.
-- **Advocates** sign up and answer requests at <http://127.0.0.1:3003>.
+- **Advocates** sign up and answer requests through **Log in**, at <http://127.0.0.1:3002/advocates/>.
 - **You** approve advocates, set boosts, follow requests and search everyone at <http://127.0.0.1:3003/admin/>, with an admin key.
 
  Setup, free hosting and its rules are in [the directory guide](docs/architecture/advocate-directory.md).

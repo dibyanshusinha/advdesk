@@ -53,6 +53,14 @@ export function HomePage() {
           </button>
         )}
       </div>
+      {import.meta.env.DIRECTORY_PAGE && (
+        <p className="home-advocate">
+          Are you an advocate?{" "}
+          <a href={import.meta.env.DIRECTORY_PAGE}>
+            Log in or create your profile
+          </a>
+        </p>
+      )}
     </section>
   );
 }

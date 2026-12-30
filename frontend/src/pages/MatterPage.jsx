@@ -93,8 +93,6 @@ export function MatterPage() {
                     className="btn primary"
                     id="matter-advocates"
                     href={advocateLink(DIRECTORY, matter.text)}
-                    target="_blank"
-                    rel="noopener noreferrer"
                   >
                     Choose an advocate
                   </a>

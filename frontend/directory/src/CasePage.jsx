@@ -18,7 +18,9 @@ export function CasePage({ options }) {
   const [handoff] = useState(() => readHandoff(options));
   // undefined while loading, null when no request has been sent.
   const [mine, setMine] = useState(() => (client.active() ? undefined : null));
-  const [tab, setTab] = useState(handoff ? "advocates" : "requests");
+  const [tab, setTab] = useState(() =>
+    handoff && location.hash !== "#requests" ? "advocates" : "requests",
+  );
   const [asking, setAsking] = useState();
   const [failure, setFailure] = useState();
   const { busy, error, run } = useAction();
@@ -97,6 +99,9 @@ export function CasePage({ options }) {
     );
   return (
     <>
+      <p>
+        <a href={`${INTERVIEW}#matter`}>← Back to your matter</a>
+      </p>
       {mine && (
         <Tabs
           tabs={{

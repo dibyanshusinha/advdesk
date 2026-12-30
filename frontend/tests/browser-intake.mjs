@@ -237,9 +237,9 @@ try {
   assert.match(await document.innerText(), /Name: Asha Kumari/);
   // Only the finished matter leads to advocates, and only four details go along.
   const link = new URL(
-    await page.locator("#matter-advocates").getAttribute("href"),
+    await page.locator("#matter-advocates").evaluate((a) => a.href),
   );
-  assert.equal(link.origin, "http://127.0.0.1:3003");
+  assert.equal(link.pathname, "/advocates/");
   assert.deepEqual(
     [...new URLSearchParams(link.hash.split("?")[1]).values()],
     [

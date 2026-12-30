@@ -26,7 +26,7 @@ export function Settings({ me, setMe, leave }) {
   return (
     <section id="settings">
       <h1>Settings</h1>
-      <p className="note">Signed in as {me.email}</p>
+      <p className="note">Logged in as {me.email}</p>
       {profile && (
         <div className="card">
           <label className="tick">
@@ -48,7 +48,7 @@ export function Settings({ me, setMe, leave }) {
       <ErrorText error={error} />
       <div className="actions">
         <button disabled={busy} onClick={signOut}>
-          Sign out
+          Log out
         </button>
         <details>
           <summary>Delete my account</summary>

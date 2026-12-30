@@ -4,7 +4,7 @@ import { createDirectoryApp, directoryConfig } from "./directory-app.js";
 const app = await createDirectoryApp();
 const { port, host, adminKey } = directoryConfig();
 const server = app.listen(port, host, () => {
-  console.log(`AdvDesk advocate directory: http://${host}:${port}`);
+  console.log(`AdvDesk admin: http://${host}:${port}/admin/`);
   if (!adminKey)
     console.log(
       "Nobody can verify profiles yet: set ADVDESK_DIRECTORY_ADMIN_KEY in env/.env.",

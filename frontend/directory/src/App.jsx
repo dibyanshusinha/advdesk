@@ -1,5 +1,5 @@
 /**
- * The public site. Its address opens the advocate's side. A client arrives at "#case"
+ * The advocate directory. Its address opens the login page and an advocate's account. A client arrives at "#case"
  * from a prepared matter in the interview app; there is no open search to land on. The
  * administrator's side is a separate page, AdminPage.jsx.
  */
@@ -8,7 +8,7 @@ import { AdvocatePage } from "./AdvocatePage.jsx";
 import { CasePage } from "./CasePage.jsx";
 import { Shell } from "./Shell.jsx";
 
-const isCase = () => /^#case\b/.test(location.hash);
+const isCase = () => /^#(case|requests)\b/.test(location.hash);
 
 export function App() {
   // Counting visits starts the page again when another matter opens it.
@@ -20,11 +20,11 @@ export function App() {
     return () => removeEventListener("hashchange", changed);
   }, []);
   return visit.client ? (
-    <Shell title="Your case" wide>
+    <Shell current="requests" wide>
       {(options) => <CasePage key={visit.count} options={options} />}
     </Shell>
   ) : (
-    <Shell title="For advocates">
+    <Shell current="advocate">
       {(options) => <AdvocatePage options={options} />}
     </Shell>
   );

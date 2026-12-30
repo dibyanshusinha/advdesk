@@ -5,20 +5,22 @@ A separate site that connects a client with a prepared matter to a verified advo
 | Who           | Address                           | What they can do                                                                                                                   |
 | ------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Client        | `#case`, from the matter screen   | See the advocates who fit the matter, send requests, choose one who accepted                                                       |
-| Advocate      | the site's own address            | Sign up, fill in a profile, answer requests, settings                                                                              |
+| Advocate      | `advocates/`, from **Log in**     | Sign up, fill in a profile, answer requests, settings                                                                              |
 | Administrator | `admin/`, with a separate sign-in | Approve new advocates, take them down, boost them, follow requests, search everyone (**Find an advocate**), see the private scores |
 
 There is no public search page. The list itself holds only what the Bar Council lets advocates publish, and the server cannot prove that a caller has a matter, so treat it as information anyone could reach.
 
 It has three parts, each hosted on its own:
 
-| Part     | Code                                                                                     | On your computer               | Hosted for testing            |
-| -------- | ---------------------------------------------------------------------------------------- | ------------------------------ | ----------------------------- |
-| Page     | `frontend/directory/`                                                                    | served by the backend          | GitHub Pages, at `advocates/` |
-| Backend  | `backend/directory-server.js`, `backend/directory-app.js`, `backend/features/directory/` | port 3003                      | Render, free web service      |
-| Database | `db/advocate-directory.js`, `db/case-requests.js`, `db/directory-database.js`            | PGlite in `db/data/directory/` | Neon, free Postgres           |
+| Part     | Code                                                                                     | On your computer                  | Hosted for testing            |
+| -------- | ---------------------------------------------------------------------------------------- | --------------------------------- | ----------------------------- |
+| Page     | `frontend/directory/`                                                                    | shown at port 3002, `/advocates/` | GitHub Pages, at `advocates/` |
+| Backend  | `backend/directory-server.js`, `backend/directory-app.js`, `backend/features/directory/` | port 3003                         | Render, free web service      |
+| Database | `db/advocate-directory.js`, `db/case-requests.js`, `db/directory-database.js`            | PGlite in `db/data/directory/`    | Neon, free Postgres           |
 
-It shares no process or database with the conversation app. No conversation or matter reaches this server. The matter's link carries the kind of case, the city and one neutral line after `#`, which browsers do not send; the client sees and can change the line before sending a request. The Pages site does share a browser origin with the interview page, so keep the directory page's content security policy strict and load no outside scripts.
+On your computer the interview's server passes `/advocates/` on to this server (`backend/routes/advocates.js`), so clients and advocates see one site with one header. `admin/` is not passed on and stays on port 3003.
+
+It shares no process or database with the conversation app. No conversation or matter reaches this server. The matter's link carries the kind of case, the city and one neutral line after `#`, which browsers do not send; the client sees and can change the line before sending a request. Both pages share a browser origin, on your computer and on GitHub Pages, so keep the directory page's content security policy strict and load no outside scripts.
 
 ## Rules it keeps
 
@@ -37,7 +39,7 @@ It shares no process or database with the conversation app. No conversation or m
 
 1. In `env/.env`, set `ADVDESK_DIRECTORY_ADMIN_KEY` to a random key of at least 20 characters. `npm run login-key` prints one.
 2. Run `npm run dev`. It starts this site next to the conversation app.
-3. Create an advocate at <http://127.0.0.1:3003>.
+3. Create an advocate through **Log in** at <http://127.0.0.1:3002>.
 4. Open <http://127.0.0.1:3003/admin/>, sign in with the admin key and approve them.
 5. In [AdvDesk](http://127.0.0.1:3002), talk through a case, prepare the matter, then press **Choose an advocate**.
 

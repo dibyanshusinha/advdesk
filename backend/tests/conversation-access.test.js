@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import request from "supertest";
+import { mountAdvocates } from "../routes/advocates.js";
 import { localAccess } from "../middleware/local-access.js";
 import { serverConfig } from "../config/server.js";
 
@@ -57,4 +58,40 @@ test("the forwarded address comes from the codespace environment", () => {
       else delete process.env[name];
     }
   }
+});
+
+test("the advocate pages are passed to their own server, without admin", async (t) => {
+  const seen = [];
+  const directory = express().use((req, res) => {
+    seen.push(req.headers);
+    req.pipe(res.status(201).type("json"));
+  });
+  const server = await new Promise((resolve) => {
+    const value = directory.listen(0, "127.0.0.1", () => resolve(value));
+  });
+  t.after(() => server.close());
+  const { port } = server.address();
+  const app = express();
+  mountAdvocates(app, port);
+  const sent = await request(app)
+    .post("/advocates/api/sign-in")
+    .set("Origin", "http://127.0.0.1:3002")
+    .set("Authorization", "Bearer token")
+    .send({ email: "a@example.test" });
+  assert.equal(sent.status, 201);
+  assert.deepEqual(sent.body, { email: "a@example.test" });
+  assert.equal(seen[0].host, `127.0.0.1:${port}`);
+  assert.equal(seen[0].origin, undefined);
+  assert.equal(seen[0].authorization, "Bearer token");
+  for (const path of ["/advocates/admin/", "/advocates/api/admin/profiles"])
+    assert.equal((await request(app).get(path)).status, 404);
+  assert.equal(seen.length, 1);
+});
+
+test("the interview keeps working when the advocates' server is off", async () => {
+  const app = express();
+  mountAdvocates(app, 1);
+  const { status, body } = await request(app).get("/advocates/");
+  assert.equal(status, 502);
+  assert.match(body.error, /not running/);
 });

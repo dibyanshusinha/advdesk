@@ -13,7 +13,8 @@ const app = await createDirectoryApp({
 const server = await new Promise((resolve) => {
   const value = app.listen(3019, "127.0.0.1", () => resolve(value));
 });
-const home = "http://127.0.0.1:3019/";
+const address = "http://127.0.0.1:3019/";
+const home = `${address}advocates/`;
 // Set to a folder to keep screenshots of each step.
 const shots = process.env.ADVDESK_SCREENSHOTS;
 let browser;
@@ -42,10 +43,14 @@ try {
 
   const advocate = await open();
   await advocate.goto(`${home}`);
+  await advocate.getByRole("heading", { name: "Log in" }).waitFor();
+  await shoot(advocate, "0-log-in");
+  await advocate.getByRole("button", { name: /I am new here/ }).click();
   await advocate.getByLabel("Your email").fill("asha@example.test");
   await advocate.getByLabel("Password").fill("correct horse battery");
   await advocate.getByRole("button", { name: "Create account" }).click();
   await advocate.getByRole("heading", { name: "Your profile" }).waitFor();
+  await advocate.getByRole("link", { name: "My account" }).waitFor();
   const fill = (label, value) => advocate.getByLabel(label).fill(value);
   await fill(/^Name/, "Asha Example");
   await fill("Enrolment number", "JH/123/2009");
@@ -79,7 +84,7 @@ try {
   assert.equal(new URL(client.url()).hash, "#case");
 
   const admin = await open({ width: 1200, height: 800 });
-  await admin.goto(`${home}admin/`);
+  await admin.goto(`${address}admin/`);
   await admin.getByLabel("Admin key").fill(ADMIN_KEY);
   await shoot(admin, "2-admin-sign-in");
   await admin.getByRole("button", { name: "Sign in" }).click();

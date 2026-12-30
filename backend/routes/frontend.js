@@ -16,8 +16,9 @@ const CONVERSATION_SITE = {
 };
 export const DIRECTORY_SITE = {
   config: `${frontendRoot}directory/vite.config.js`,
+  base: "/advocates/",
   pages: {
-    "/": `${frontendRoot}directory/index.html`,
+    "/advocates/": `${frontendRoot}directory/index.html`,
     "/admin/": `${frontendRoot}directory/admin/index.html`,
   },
   output: `${frontendRoot}dist-directory/`,
@@ -43,7 +44,7 @@ export async function mountFrontend(app, site = CONVERSATION_SITE) {
       },
       appType: "custom",
     });
-    app.use(vite.middlewares);
+    // Pages come first: Vite removes the base from the address of what it passes on.
     for (const [path, html] of Object.entries(site.pages))
       app.get(path, async (_req, res, next) => {
         try {
@@ -54,8 +55,11 @@ export async function mountFrontend(app, site = CONVERSATION_SITE) {
           next(error);
         }
       });
+    app.use(vite.middlewares);
     app.locals.closeFrontend = () => vite.close();
     return;
   }
-  app.use(express.static(site.output, { dotfiles: "deny" }));
+  const files = express.static(site.output, { dotfiles: "deny" });
+  app.use(files);
+  if (site.base) app.use(site.base, files);
 }

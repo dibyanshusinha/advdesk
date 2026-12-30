@@ -3,7 +3,8 @@
  * and database. Keep conversation routes and data out of it, so that opening the
  * directory to the public can never expose a client's matter.
  *
- * On your computer it also serves the page, on loopback only. When hosted
+ * On your computer it also serves the page, on loopback only. The interview's server shows
+ * it at /advocates/ on its own address (routes/advocates.js); admin/ is only here. When hosted
  * (ADVDESK_DIRECTORY_PAGE_ORIGIN is set) it serves only the API, and only that page's
  * origin may call it from a browser.
  */
@@ -12,6 +13,7 @@ import express from "express";
 import { connectDirectoryDatabase } from "../db/directory-database.js";
 import { createDirectoryStore } from "../db/advocate-directory.js";
 import { createDirectoryController } from "./features/directory/controller.js";
+import { serverConfig } from "./config/server.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { localAccess } from "./middleware/local-access.js";
 import { DIRECTORY_SITE, mountFrontend } from "./routes/frontend.js";
@@ -63,20 +65,24 @@ export async function createDirectoryApp({
   app.use(pageOrigin ? onlyFrom(pageOrigin) : localAccess(port));
   app.use(express.json({ limit: "32kb" }));
   app.use(
-    "/api",
+    pageOrigin ? "/api" : ["/api", "/advocates/api"],
     createDirectoryController(store, {
       adminKey,
       now,
       clientOf: pageOrigin ? forwardedClient : (req) => req.ip,
     }),
   );
-  if (!pageOrigin)
+  if (!pageOrigin) {
+    app.get("/", (_req, res) =>
+      res.redirect(`http://127.0.0.1:${serverConfig().port}/advocates/`),
+    );
     try {
       await mountFrontend(app, DIRECTORY_SITE);
     } catch (error) {
       await store.close();
       throw error;
     }
+  }
   app.use((_req, res) => res.status(404).json({ error: "Not found." }));
   app.use(errorHandler);
   app.locals.close = async () => {

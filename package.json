@@ -29,6 +29,7 @@
     "test:e2e:dev": "node frontend/tests/browser-intake-dev.mjs",
     "test:e2e:pages": "npm run build:pages && node frontend/tests/browser-pages.mjs",
     "test:e2e:directory": "npm run build:directory && node frontend/tests/browser-directory.mjs",
+    "test:e2e:site": "npm run build && node frontend/tests/browser-site.mjs",
     "check:llm": "node backend/scripts/check-llm.mjs"
   },
   "dependencies": {
