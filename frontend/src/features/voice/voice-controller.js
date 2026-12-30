@@ -46,11 +46,12 @@ export function createVoiceController({ get, update, add, respond }) {
     update({ listening: false, liveTranscript: "" });
   }
   function stop() {
+    const speaking = get().voiceMode === "speaking";
     pauseCapture();
     pendingVoiceTurn = false;
     pendingSpeech = null;
     if (get().busy) mode("processing", "Thinking…");
-    else mode("paused");
+    else mode("paused", speaking && "Your turn · Speak or type");
   }
   function finishResponse(text) {
     if (get().preferences.voice) {

@@ -517,6 +517,10 @@ try {
   await spoken.waitForFunction(() =>
     window.clips.some((url) => url.endsWith("/voice/notice-hindi.wav")),
   );
+  // Choosing to type stops the notice; the orb brings the box back.
+  await box.locator("#consent-cancel").click();
+  await spoken.getByText("Your turn · Speak or type").waitFor();
+  await spoken.locator("#microphone").click();
   // Nothing is downloaded until the language is settled.
   assert.deepEqual(await spoken.evaluate(() => window.downloads), []);
   await spoken.locator("#consent-start").click();
