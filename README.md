@@ -71,7 +71,7 @@ Follow the [guided reading order](docs/architecture/repository.md#reading-the-co
 - `frontend/src/pages/`: home, conversation and matter screens.
 - `frontend/src/features/workspace/`: browser state, requests, edits and recovery.
 - `frontend/src/features/voice/`: browser speech recognition and playback. The person picks English, Hindi or Hinglish, which sets what the app listens for, how replies are written and how they are spoken.
-- `frontend/public/voice/`: AdvDesk's own voice, made on the person's device with no speech service. It is ported from Dibyanshu's Voice Studio (Pocket TTS). The first use downloads about 125 MB from Hugging Face, and about 200 MB more for Hindi; the browser's own voice reads until it is ready. Credits are in `NOTICES.txt` there.
+- `frontend/public/voice/`: AdvDesk's own voice, made on the person's device with no speech service. It is ported from Dibyanshu's Voice Studio (Pocket TTS). The first use downloads about 125 MB from Hugging Face, and about 200 MB more for Hindi; a reply waits for it, and nothing is ever read in the browser's own voice. Credits are in `NOTICES.txt` there.
 - `frontend/src/browser/`: stand-in for the server in the GitHub Pages build.
 - `backend/features/conversation/`: session API, conversation turn, matter brief, prompt and model adapters.
 - `db/intake-sessions.js`: conversation persistence and transcript history.

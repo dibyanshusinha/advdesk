@@ -1,21 +1,18 @@
 /**
  * Coordinate browser speech recognition, capture pauses and spoken assistant replies
- * in the chosen language. Replies are read in AdvDesk's own voice (own-voice.js), or by
- * the browser (speakers.js) while that is not ready.
+ * in the chosen language. Replies are read only in AdvDesk's own voice
+ * (own-voice.js), never in the browser's.
  * Interim speech stays provisional; completed text enters the normal workspace turn flow.
  * Stop/restart guards prevent late recognition events from sending stale or duplicate input.
  */
 import { languageOf } from "./languages.js";
 import {
   allowSound,
-  canReadAloud,
   loadKeptVoice,
   loadOwnVoice,
   onOwnVoice,
-  loadVoiceFor,
   speakWithOwnVoice,
 } from "./own-voice.js";
-import { canUseBrowserVoice, speakWithBrowser } from "./speakers.js";
 
 // Browser resources live outside render state; every callback checks session ownership.
 export function createVoiceController({ get, update, add, respond }) {
@@ -62,7 +59,6 @@ export function createVoiceController({ get, update, add, respond }) {
   function speak(text) {
     silence();
     const current = generation;
-    const { language } = get().preferences;
     const mine = () => current === generation;
     const done = () => {
       if (!mine() || get().voiceMode !== "speaking") return;
@@ -76,35 +72,21 @@ export function createVoiceController({ get, update, add, respond }) {
       if (active) start();
       else mode("paused", status);
     };
-    if (canReadAloud(text)) {
-      mode("speaking", "AdvDesk is speaking");
-      stopSound = speakWithOwnVoice(text, {
-        done,
-        failed(heard) {
-          if (heard) unavailable("The voice stopped · Read the rest below");
-          else if (mine()) readWithBrowser();
-        },
-      });
-    } else {
-      if (get().preferences.voice) loadVoiceFor(text);
-      readWithBrowser();
-    }
-    function readWithBrowser() {
-      if (!canUseBrowserVoice())
-        return unavailable(
-          "Read the reply · Speech is unavailable in this browser",
-        );
-      mode("speaking", "AdvDesk is speaking");
-      // Hindi script needs a Hindi voice whatever was chosen.
-      const lang = /[\u0900-\u097f]/.test(text)
-        ? "hi-IN"
-        : languageOf(language).recognition;
-      stopSound = speakWithBrowser(text, lang, {
-        done,
-        failed: () =>
-          unavailable("Speech unavailable · You can read the reply"),
-      });
-    }
+    mode("speaking", "AdvDesk is speaking");
+    stopSound = speakWithOwnVoice(text, {
+      waiting: () =>
+        update({
+          status: "Voice is getting ready · Read below or tap to talk",
+        }),
+      started: () => update({ status: "AdvDesk is speaking" }),
+      done,
+      failed: (heard) =>
+        unavailable(
+          heard
+            ? "The voice stopped · Read the rest below"
+            : "The voice is not available · Read the reply below",
+        ),
+    });
   }
   function start() {
     update({ page: "conversation" });
@@ -212,6 +194,7 @@ export function createVoiceController({ get, update, add, respond }) {
   );
   if (get().preferences.voice) loadKeptVoice(get().preferences.language);
   return {
+    prepare,
     stop,
     speak(text) {
       prepare();
@@ -257,7 +240,7 @@ export function createVoiceController({ get, update, add, respond }) {
     },
     preferenceChanged(key) {
       if (key === "language") {
-        if (get().preferences.voice) loadKeptVoice(get().preferences.language);
+        prepare();
         if (!listening) return;
         // Listen again in the new language; words already captured are still sent.
         pauseCapture();

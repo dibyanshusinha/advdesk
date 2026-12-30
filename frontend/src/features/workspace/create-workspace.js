@@ -411,6 +411,7 @@ export function createWorkspace() {
     // Delete the previous conversation from the server: nothing else can reach it.
     confirmNewConversation() {
       stop();
+      voice.prepare();
       cancel();
       cancelMatter();
       const previous = state.sessionId;

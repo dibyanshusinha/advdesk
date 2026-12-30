@@ -433,7 +433,6 @@ try {
           setTimeout(() => postMessage({ type: "ready" }), 1500);
         }
         if (type !== "speak") return;
-        if (text.includes("fail")) return postMessage({ type: "error", id, message: "x" });
         postMessage({ type: "audio", id, data: new Float32Array(4800) });
         postMessage({ type: "end", id, speed: 2 });
       };`,
@@ -441,6 +440,16 @@ try {
   );
   await languageContext.addInitScript(() => {
     window.recognitions = [];
+    // Keep what the stand-in voice is asked to say.
+    const said = [];
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, ...rest) {
+      if (message.type === "speak") {
+        said.push(message.text);
+        localStorage.setItem("test-said", JSON.stringify(said));
+      }
+      return post.call(this, message, ...rest);
+    };
     window.SpeechRecognition = class {
       start() {
         window.recognitions.push(this.lang);
@@ -486,9 +495,6 @@ try {
   await spoken.locator("#consent-start").click();
   // The greeting is read in Hinglish, then listening starts by itself.
   await spoken.waitForFunction(() => window.recognitions.length === 1);
-  const greeting = await spoken.evaluate(() => window.browserSpoke.splice(0));
-  assert.equal(greeting[0][0], "hi-IN");
-  assert.match(greeting[0][1], /^Namaste/);
   // Changing the language while listening keeps what was already said.
   await spoken.evaluate(() => {
     const final = [{ transcript: "मेरा phone चोरी हो गया" }];
@@ -505,35 +511,27 @@ try {
   const languageBody = (await languageReply).postDataJSON();
   assert.equal(languageBody.language, "english");
   assert.equal(languageBody.turns[0].content, "मेरा phone चोरी हो गया");
-  // By now the own voice is ready, so it reads the reply and the browser does not.
+  // The reply waits for the voice if it must, then listening starts again.
   await spoken.waitForFunction(() => window.recognitions.length === 3);
   assert.deepEqual(await spoken.evaluate(() => window.recognitions), [
     "hi-IN",
     "en-IN",
     "en-IN",
   ]);
-  assert.equal(await spoken.evaluate(() => window.browserSpoke.length), 0);
-  // Once AdvDesk's own voice is ready it reads replies, the browser only Hindi script.
-  await spoken.waitForFunction(
-    () => localStorage.getItem("advdesk-own-voice-latin") !== null,
-  );
-  await spoken.evaluate(() => window.browserSpoke.splice(0));
   const state = spoken.locator("#voice-state");
-  const play = async (n) => {
-    await spoken.getByLabel("Play message").nth(n).click();
-    await state.filter({ hasText: "Your turn" }).waitFor();
-  };
-  await play(2);
-  assert.equal(await spoken.evaluate(() => window.browserSpoke.length), 0);
-  await play(1);
-  assert.deepEqual(await spoken.evaluate(() => window.browserSpoke.splice(0)), [
-    ["hi-IN", "मेरा phone चोरी हो गया"],
-  ]);
-  // Hindi script has its own model: the browser read until that was ready.
-  await spoken.waitForFunction(
-    () => localStorage.getItem("advdesk-own-voice-hindi") !== null,
+  // Hindi script has its own model, so playing it waits for that one.
+  await spoken.getByLabel("Play message").nth(1).click();
+  await state.filter({ hasText: "Voice is getting ready" }).waitFor();
+  await state.filter({ hasText: "AdvDesk is speaking" }).waitFor();
+  await state.filter({ hasText: "Your turn" }).waitFor();
+  // Everything was said by the own voice, the greeting from its clip.
+  const said = await spoken.evaluate(() =>
+    JSON.parse(localStorage.getItem("test-said")),
   );
-  await play(1);
+  assert.deepEqual(said, [
+    "Keep the payment record. What delivery date was agreed?",
+    "मेरा phone चोरी हो गया",
+  ]);
   assert.equal(await spoken.evaluate(() => window.browserSpoke.length), 0);
   await languageContext.close();
   assert.deepEqual(errors, []);
