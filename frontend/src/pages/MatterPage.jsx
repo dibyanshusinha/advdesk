@@ -1,8 +1,10 @@
 /** Review, correct and share the matter brief written from the conversation. */
 import { useState } from "react";
 import { useWorkspace } from "../app/workspace-context.jsx";
+import { advocateLink } from "../shared/advocate-link.js";
 import { photoUrl } from "../shared/api.js";
 
+const DIRECTORY = import.meta.env.DIRECTORY_PAGE;
 const COVER =
   "CONFIDENTIAL: prepared to get legal advice from an advocate.\nWritten by AI (AdvDesk) from the client's own account. Not independently verified.";
 
@@ -102,6 +104,25 @@ export function MatterPage() {
             <p className="note" role="status">
               {note}
             </p>
+            {DIRECTORY && !s.matterBusy && (
+              <div className="matter-next">
+                <h2>Need an advocate?</h2>
+                <p className="note">
+                  See the advocates near you who take this kind of case, and
+                  send them a request. Your matter is not sent; you share it
+                  with the one you choose.
+                </p>
+                <a
+                  className="btn primary"
+                  id="matter-advocates"
+                  href={advocateLink(DIRECTORY, matter.text)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Choose an advocate
+                </a>
+              </div>
+            )}
           </>
         )}
         <div className="actions">

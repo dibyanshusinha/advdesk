@@ -49,5 +49,12 @@ The outcome they asked for.
 POINTS FOR THE ADVOCATE
 Likely charges or claims, what helps the client, what hurts, any settlement possibility, and any deadline or procedural point worth checking.
 
+ADVOCATE NEEDED
+Exactly these four lines, so that the client can be shown advocates who fit:
+Practice: the closest one of Criminal defence, Motor accident claims, Domestic violence, Family and divorce, Property and civil, Rent and tenancy, Cheque bounce and recovery, Consumer complaint, Job and labour, Cyber crime, Tax, Company and commercial, Government and writ matters
+City: the city or district whose court is likely to hear it first, or Not known
+State: the full name of the Indian state, or Not known
+Request: one neutral sentence asking for an advocate's help, saying the kind of problem and its stage. Give no names, no phone numbers, no admission and nothing that could hurt the client, because it goes to advocates before one is chosen.
+
 STILL TO CONFIRM
 Missing facts, unclear points and contradictions, most important first, written as questions the advocate can ask.

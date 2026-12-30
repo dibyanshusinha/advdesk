@@ -1,0 +1,204 @@
+/**
+ * How clients see an advocate: a card in the results, and a full profile. Show facts
+ * the advocate declared and we checked. The Bar Council's rules leave no room for
+ * ratings, reviews, fees or praise.
+ */
+import { Icon, PIN, PracticeIcon, TICK } from "./practices.jsx";
+
+export function AdvocateCard({ advocate: a, practice, open, actions }) {
+  // The kind of case searched for comes first.
+  const areas = [practice, ...a.practices.filter((name) => name !== practice)];
+  return (
+    <article className="card advocate">
+      <Avatar name={a.name} />
+      <div className="about">
+        <h2>{a.name}</h2>
+        <p>{experience(a)}</p>
+        <p className="note">{a.qualifications}</p>
+        <Place advocate={a} />
+        <ul className="areas">
+          {areas.map((name) => (
+            <li key={name} className={name === practice ? "match" : undefined}>
+              {name}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="act">
+        <Checks />
+        <RequestButton advocate={a} actions={actions} />
+        <button onClick={open}>View profile</button>
+      </div>
+    </article>
+  );
+}
+
+export function AdvocateProfile({ advocate: a, actions, back }) {
+  return (
+    <>
+      <button className="back" onClick={back}>
+        ← Back to advocates
+      </button>
+      <article className="profile">
+        <div className="card advocate">
+          <Avatar name={a.name} />
+          <div className="about">
+            <h1>{a.name}</h1>
+            <p>{experience(a)}</p>
+            <p className="note">{a.qualifications}</p>
+            <Place advocate={a} />
+          </div>
+          <div className="act">
+            <Checks />
+            <RequestButton advocate={a} actions={actions} />
+          </div>
+        </div>
+        <div className="columns">
+          <div>
+            <section className="card">
+              <h2>Areas of practice</h2>
+              <ul className="practice-list">
+                {a.practices.map((name) => (
+                  <li key={name}>
+                    <PracticeIcon practice={name} />
+                    {name}
+                  </li>
+                ))}
+              </ul>
+            </section>
+            <section className="card">
+              <h2>Enrolment</h2>
+              <dl>
+                <dt>Bar Council</dt>
+                <dd>State Bar Council of {a.council}</dd>
+                <dt>Number</dt>
+                <dd>{a.enrolmentNumber}</dd>
+                <dt>Enrolled on</dt>
+                <dd>{day(a.enrolmentDate)}</dd>
+                <dt>Bar association</dt>
+                <dd>{a.barAssociation}</dd>
+                <dt>Checked by AdvDesk</dt>
+                <dd>{day(a.checkedOn)}</dd>
+              </dl>
+            </section>
+          </div>
+          <div>
+            <section className="card">
+              <h2>How it works</h2>
+              <ol className="tips">
+                <li>Send a request with a short note about your case.</li>
+                <li>The advocate accepts or declines within 24 hours.</li>
+                <li>
+                  Choose one who accepted. Then you see each other&apos;s
+                  contact details.
+                </li>
+              </ol>
+              <p className="note">
+                Ask about the fees before you agree to anything.
+              </p>
+            </section>
+          </div>
+        </div>
+      </article>
+    </>
+  );
+}
+
+const experience = ({ years }) =>
+  years < 1
+    ? "Advocate, enrolled this past year"
+    : `Advocate, enrolled ${years} ${years === 1 ? "year" : "years"} ago`;
+
+function Avatar({ name }) {
+  const words = name
+    .replace(/^(adv|advocate|mr|mrs|ms|dr)\.? /i, "")
+    .split(" ");
+  const initials = [words[0], words.length > 1 ? words.at(-1) : ""]
+    .map((word) => [...word][0] || "")
+    .join("");
+  return (
+    <div className="avatar" aria-hidden="true">
+      {initials.toUpperCase()}
+    </div>
+  );
+}
+
+/** Who a request went to, in short. */
+export const AdvocateFacts = ({ advocate: a }) => (
+  <div className="facts">
+    <Avatar name={a.name} />
+    <div>
+      <h2>{a.name}</h2>
+      <p>{experience(a)}</p>
+      <p className="note">
+        {a.qualifications}. Enrolment {a.enrolmentNumber}, State Bar Council of{" "}
+        {a.council}.
+      </p>
+    </div>
+  </div>
+);
+
+const REQUESTED = {
+  accepted: "Can take your case",
+  chosen: "You chose them",
+  declined: "Cannot take it",
+  expired: "Did not answer",
+};
+function RequestButton({ advocate, actions }) {
+  // Only the administrator's search has contact details.
+  if (actions.contact) return <ContactLinks contact={advocate.contact} />;
+  const { requestOf, ask, busy } = actions;
+  const status = requestOf(advocate);
+  return (
+    <button
+      className="primary"
+      disabled={busy || !!status}
+      onClick={() => ask(advocate)}
+    >
+      {status ? REQUESTED[status] || "Requested" : "Send request"}
+    </button>
+  );
+}
+
+function Place({ advocate: { near } }) {
+  return (
+    <p className="line">
+      <Icon path={PIN} />
+      <span>
+        <strong>{near.city}</strong>
+        {near.km > 0 && `, ${near.km} km away`}
+      </span>
+    </p>
+  );
+}
+
+function Checks() {
+  return (
+    <div className="checks">
+      <p className="line good">
+        <Icon path={TICK} />
+        Enrolment checked
+      </p>
+      <p className="line good">
+        <Icon path={TICK} />
+        Taking new cases
+      </p>
+    </div>
+  );
+}
+
+export const ContactLinks = ({ contact: { phone, email, address } }) => (
+  <div className="contact">
+    <a href={`tel:${phone.replace(/[^\d+]/g, "")}`}>{phone}</a>
+    <a href={`mailto:${email}`}>{email}</a>
+    <p className="note">{address}</p>
+  </div>
+);
+
+const day = (date) =>
+  new Date(date).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });

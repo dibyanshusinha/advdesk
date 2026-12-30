@@ -2023,3 +2023,15 @@ body.reduce-motion * {
     max-height: 18cm;
   }
 }
+
+.matter-next {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding-top: 14px;
+}
+
+.matter-next h2,
+.matter-next p {
+  margin: 0;
+}

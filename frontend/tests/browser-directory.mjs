@@ -1,0 +1,179 @@
+/** Browser regression for the advocate directory: sign up, approve, list for a matter, request, choose. */
+import { chromium } from "@playwright/test";
+import assert from "node:assert/strict";
+import { openLocal } from "../../db/directory-database.js";
+import { createDirectoryApp } from "../../backend/directory-app.js";
+import { advocateLink } from "../src/shared/advocate-link.js";
+
+const ADMIN_KEY = "a-long-test-admin-key";
+const app = await createDirectoryApp({
+  config: { port: 3019, adminKey: ADMIN_KEY },
+  database: await openLocal("memory://"),
+});
+const server = await new Promise((resolve) => {
+  const value = app.listen(3019, "127.0.0.1", () => resolve(value));
+});
+const home = "http://127.0.0.1:3019/";
+// Set to a folder to keep screenshots of each step.
+const shots = process.env.ADVDESK_SCREENSHOTS;
+let browser;
+try {
+  browser = await chromium.launch({ channel: "chrome", headless: true });
+  const errors = [];
+  const open = async (viewport = { width: 390, height: 844 }) => {
+    const context = await browser.newContext({
+      viewport,
+      deviceScaleFactor: 2,
+    });
+    const page = await context.newPage();
+    page.on("pageerror", (error) => errors.push(error.message));
+    return page;
+  };
+  const shoot = async (page, name) => {
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      `${name} must fit the screen`,
+    );
+    if (shots)
+      await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
+  };
+
+  const advocate = await open();
+  await advocate.goto(`${home}`);
+  await advocate.getByLabel("Your email").fill("asha@example.test");
+  await advocate.getByLabel("Password").fill("correct horse battery");
+  await advocate.getByRole("button", { name: "Create account" }).click();
+  await advocate.getByRole("heading", { name: "Your profile" }).waitFor();
+  const fill = (label, value) => advocate.getByLabel(label).fill(value);
+  await fill(/^Name/, "Asha Example");
+  await fill("Enrolment number", "JH/123/2009");
+  await fill("Date of enrolment", "2009-08-14");
+  await fill("Bar association", "Ranchi District Bar Association");
+  await fill("Qualifications", "BA, LLB");
+  await fill("Office address", "12 Court Road, Ranchi");
+  await fill("Office phone", "+91 98765 43210");
+  await fill("Office email", "office@example.test");
+  await advocate.getByLabel("State Bar Council").selectOption("Jharkhand");
+  await advocate.getByLabel("Criminal defence").check();
+  await advocate.getByLabel("Motor accident claims").check();
+  await fill("Add a city", "Ranchi, Jharkhand");
+  await advocate.getByRole("button", { name: "Remove Ranchi" }).waitFor();
+  await advocate.getByLabel(/I declare/).check();
+  await shoot(advocate, "1-signup");
+  await advocate.getByRole("button", { name: "Submit" }).click();
+  await advocate.locator("#status[data-status=pending]").waitFor();
+
+  // Without a matter there is no list to browse, only the way back to the interview.
+  const client = await open();
+  await client.goto(`${home}#case`);
+  await client.getByRole("heading", { name: "Start with your case" }).waitFor();
+  const fromMatter = (place) =>
+    advocateLink(
+      home,
+      `ADVOCATE NEEDED\nPractice: Criminal defence\nCity: ${place}\nState: Jharkhand\nRequest: Help is needed with a police case.\n`,
+    );
+  await client.goto(fromMatter("Khunti"));
+  await client.getByText("No verified advocate").waitFor();
+  assert.equal(new URL(client.url()).hash, "#case");
+
+  const admin = await open({ width: 1200, height: 800 });
+  await admin.goto(`${home}admin/`);
+  await admin.getByLabel("Admin key").fill(ADMIN_KEY);
+  await shoot(admin, "2-admin-sign-in");
+  await admin.getByRole("button", { name: "Sign in" }).click();
+  const tab = (name) => admin.getByRole("button", { name }).click();
+  await admin.getByRole("button", { name: "New sign-ups (1)" }).waitFor();
+  await admin.getByLabel(/How you checked/).fill("Matched the roll");
+  await shoot(admin, "3-admin-signups");
+  await admin.getByRole("button", { name: "Approve" }).click();
+  await admin.getByText("Nobody is waiting for approval.").waitFor();
+  await tab("Advocates");
+  await admin.getByLabel("Why, for your record").fill("New to the city");
+  await admin.getByRole("button", { name: "Boost" }).click();
+  await admin.getByText(/Boosted until/).waitFor();
+  await tab("Who is shown first");
+  await admin.getByLabel("City").fill("Ranchi, Jharkhand");
+  await admin.getByLabel("Kind of case").selectOption("Criminal defence");
+  await admin.getByRole("button", { name: "Show scores" }).click();
+  // 30 for distance, 25 for the boost and 15 for two practice areas.
+  await admin.getByRole("cell", { name: "70", exact: true }).waitFor();
+  await tab("Find an advocate");
+  await admin.getByLabel("City").fill("Ranchi, Jharkhand");
+  await shoot(admin, "4-admin-find");
+  await admin.getByRole("button", { name: /Road accident/ }).click();
+  await admin.getByRole("link", { name: "+91 98765 43210" }).waitFor();
+  await shoot(admin, "5-admin-found");
+
+  // A city the matter did not name clearly is asked for.
+  await client.goto(fromMatter("Somewhere"));
+  await client.getByRole("heading", { name: "Check two things" }).waitFor();
+  await client.getByLabel("City").fill("Khunti, Jharkhand");
+  await client.getByRole("button", { name: "Show advocates" }).click();
+  await client.getByRole("heading", { name: "Asha Example" }).waitFor();
+  await client.getByText(/\d+ km away/).waitFor();
+  assert.equal(await client.getByText("98765").count(), 0);
+  await shoot(client, "6-list");
+  // The browser's Back closes a profile and keeps the list.
+  await client.getByRole("button", { name: "View profile" }).click();
+  await client.getByText("JH/123/2009").waitFor();
+  await shoot(client, "7-profile");
+  await client.goBack();
+  await client.getByRole("button", { name: "Send request" }).click();
+  assert.equal(
+    await client.getByLabel("What the advocate sees first").inputValue(),
+    "Help is needed with a police case.",
+  );
+  await client.getByLabel(/^Your name/).fill("Client Example");
+  await client.getByLabel("Your phone number").fill("98000 11111");
+  await client.getByLabel(/I agree/).check();
+  await shoot(client, "8-request");
+  await client.getByRole("button", { name: "Send request" }).click();
+  await client.getByText("Waiting for an answer until").waitFor();
+
+  await advocate.reload();
+  await advocate.getByText("Help is needed with a police case.").waitFor();
+  assert.equal(await advocate.getByText("Client Example").count(), 0);
+  await shoot(advocate, "9-advocate-requests");
+  await advocate.getByRole("button", { name: "Accept" }).click();
+  await advocate.getByText("You accepted.").waitFor();
+  await client.reload();
+  await client.getByRole("button", { name: /My requests/ }).click();
+  await client.getByRole("button", { name: "Choose this advocate" }).waitFor();
+  await shoot(client, "10-accepted");
+  await client.getByRole("button", { name: "Choose this advocate" }).click();
+  await client.getByRole("link", { name: "+91 98765 43210" }).waitFor();
+  await shoot(client, "11-chosen");
+  await advocate.reload();
+  await advocate.getByText("Client Example").waitFor();
+  await tab("Requests");
+  await admin.getByText("Chosen by the client").waitFor();
+  await shoot(admin, "12-admin-requests");
+
+  await client.getByText("End this case").click();
+  await client.getByRole("button", { name: "End and delete" }).click();
+  await client.getByRole("button", { name: "Send request" }).waitFor();
+  await advocate.getByRole("button", { name: "Settings" }).click();
+  await shoot(advocate, "13-settings");
+  await advocate.getByLabel("I am taking new cases").click();
+  await advocate.waitForFunction(
+    () => !document.querySelector("#settings input").checked,
+  );
+  await client.reload();
+  await client.getByLabel("City").fill("Ranchi, Jharkhand");
+  await client.getByRole("button", { name: "Show advocates" }).click();
+  await client.getByText("No verified advocate").waitFor();
+
+  await advocate.getByText("Delete my account").click();
+  await advocate.getByRole("button", { name: "Delete for good" }).click();
+  await advocate.getByLabel("Your email").waitFor();
+  assert.deepEqual(errors, []);
+  console.log(
+    "Advocate directory browser checks passed: signup, approval, a matter's list, requests, choosing, admin search, settings, deletion and phone layout.",
+  );
+} finally {
+  await browser?.close();
+  await new Promise((resolve) => server.close(resolve));
+  await app.locals.close();
+}
