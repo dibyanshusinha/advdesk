@@ -53,6 +53,8 @@ try {
       viewport,
       deviceScaleFactor: 2,
     });
+    // Do not download the voice models in a test.
+    await context.route("https://huggingface.co/**", (route) => route.abort());
     const page = await context.newPage();
     page.setDefaultTimeout(10000);
     page.on("pageerror", (error) => errors.push(error.message));
