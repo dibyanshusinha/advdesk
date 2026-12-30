@@ -18,8 +18,11 @@ import {
   needsReview,
   profileSchema,
   publicProfile,
+  yearsSince,
 } from "./profile.js";
 
+// The choices for "years since enrolment"; 0 means any.
+const YEARS = [0, 5, 10, 15];
 const HOUR = 3_600_000;
 const email = z
   .string()
@@ -47,6 +50,7 @@ const searchSchema = z.strictObject({
   place: z
     .string({ error: "Choose the city." })
     .refine((name) => !!findPlace(name), "Choose a city from the list."),
+  minYears: z.union(YEARS.map((years) => z.literal(years))).default(0),
 });
 const reviewSchema = z.strictObject({
   decision: z.enum(["verify", "return"]),
@@ -107,6 +111,7 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
       places: placeNames,
       maxPractices: MAX_PRACTICES,
       maxCities: MAX_CITIES,
+      years: YEARS,
     }),
   );
 
@@ -177,8 +182,12 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
     const body = parse(searchSchema, req, res);
     if (!body) return;
     if (!searches(clientOf(req))) return tooMany(res);
-    const chosen = chooseAdvocates(
-      await store.available(body.practice),
+    const available = await store.available(body.practice);
+    const { chosen, more } = chooseAdvocates(
+      available.filter(
+        ({ profile }) =>
+          yearsSince(profile.enrolmentDate, now()) >= body.minYears,
+      ),
       body.place,
     );
     await store.markShown(
@@ -186,9 +195,10 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
       now(),
     );
     res.json({
+      more,
       advocates: chosen.map(({ profile, city, km, verifiedAt }) => ({
         ...publicProfile(profile),
-        practice: body.practice,
+        years: yearsSince(profile.enrolmentDate, now()),
         near: { city, km },
         checkedOn: new Date(verifiedAt).toISOString().slice(0, 10),
       })),

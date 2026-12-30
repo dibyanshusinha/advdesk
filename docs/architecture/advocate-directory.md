@@ -2,11 +2,11 @@
 
 A separate site where advocates create a profile, the administrator verifies it, and clients see verified advocates near them. It has three parts, each hosted on its own:
 
-| Part | Code | On your computer | Hosted for testing |
-| --- | --- | --- | --- |
-| Page | `frontend/directory/` | served by the backend | GitHub Pages, at `advocates/` |
-| Backend | `backend/directory-server.js`, `backend/directory-app.js`, `backend/features/directory/` | port 3003 | Render, free web service |
-| Database | `db/advocate-directory.js`, `db/directory-database.js` | PGlite in `db/data/directory/` | Neon, free Postgres |
+| Part     | Code                                                                                     | On your computer               | Hosted for testing            |
+| -------- | ---------------------------------------------------------------------------------------- | ------------------------------ | ----------------------------- |
+| Page     | `frontend/directory/`                                                                    | served by the backend          | GitHub Pages, at `advocates/` |
+| Backend  | `backend/directory-server.js`, `backend/directory-app.js`, `backend/features/directory/` | port 3003                      | Render, free web service      |
+| Database | `db/advocate-directory.js`, `db/directory-database.js`                                   | PGlite in `db/data/directory/` | Neon, free Postgres           |
 
 It shares no process or database with the conversation app. A search sends only a kind of case and a city; no conversation or matter reaches this server. The Pages site does share a browser origin with the interview page, so keep the directory page's content security policy strict and load no outside scripts.
 
@@ -14,7 +14,7 @@ It shares no process or database with the conversation app. A search sends only 
 
 - **Verification.** A profile is `pending` until the administrator verifies or returns it, with a note. A review applies only to the version that was read. Changing the name, address, enrolment, bar association or qualifications needs a new review. One enrolment number can be verified only once.
 - **What is published.** Only the particulars in the Bar Council of India's schedule for advocates' websites (Rule 36), plus the reasons an advocate matched. See `profile.js` before adding a field.
-- **No ranking.** `matching.js` treats everyone within 50 km as an equal fit and shows whoever was shown least recently. It widens to 150 km, then to the rest of the state, only when there are not three. Four practice areas and three cities at most, so nobody gains turns by ticking everything.
+- **No ranking.** `matching.js` treats everyone within 50 km as an equal fit and puts whoever was shown least recently first, ten at a time. It widens to 150 km, then to the rest of the state, only when there are not three. Clients can filter by years since enrolment, but not sort. Four practice areas and three cities at most, so nobody gains turns by ticking everything.
 - **Not taking cases.** Such an advocate is skipped until they turn it back on.
 
 ## Try it on your computer

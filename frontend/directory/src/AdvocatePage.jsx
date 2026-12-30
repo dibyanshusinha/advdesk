@@ -146,10 +146,10 @@ function ProfileForm({ profile, setMe, options }) {
   return (
     <form className="card" onSubmit={submit}>
       <p className="note">
-        Clients see everything here except your practice cities, which only
-        decide which searches you appear in. Changing your name, address,
-        enrolment, bar association or qualifications needs a new check, and your
-        profile is hidden until then.
+        Clients see what you enter here. From your cities, they see the one
+        nearest to them. Changing your name, address, enrolment, bar association
+        or qualifications needs a new check, and your profile is hidden until
+        then.
       </p>
       {TEXT.map(([field, label, attributes]) => (
         <label key={field}>

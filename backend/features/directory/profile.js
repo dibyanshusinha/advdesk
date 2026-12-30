@@ -124,5 +124,12 @@ export const needsReview = (before, after) =>
 export const enrolmentKey = ({ council, enrolmentNumber }) =>
   `${council}:${enrolmentNumber.toUpperCase().replace(/[^A-Z0-9]+/g, "/")}`;
 
-/** The fields clients see. Practice cities stay out: they only decide who appears. */
+/** The fields clients see. A search adds only the practice city nearest to it. */
 export const publicProfile = ({ cities: _, ...profile }) => profile;
+
+/** Whole years since a date such as "2009-08-14". */
+export function yearsSince(date, now) {
+  const today = new Date(now).toISOString().slice(0, 10);
+  const years = Number(today.slice(0, 4)) - Number(date.slice(0, 4));
+  return today.slice(5) < date.slice(5) ? years - 1 : years;
+}

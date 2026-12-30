@@ -34,26 +34,30 @@ export function App() {
   return (
     <>
       <header>
-        <strong>AdvDesk</strong>
-        <nav>
-          {link("", "Find an advocate")}
-          {link("advocate", "For advocates")}
-        </nav>
+        <div>
+          <strong>AdvDesk</strong>
+          <nav>
+            {link("", "Find an advocate")}
+            {link("advocate", "For advocates")}
+          </nav>
+        </div>
       </header>
       <main>
-        {error ? (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        ) : options ? (
-          <Page options={options} />
-        ) : (
-          <p role="status">
-            {slow
-              ? "Waking the server up. This can take about a minute."
-              : "Loading…"}
-          </p>
-        )}
+        <div className={Page === FindPage ? undefined : "narrow"}>
+          {error ? (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          ) : options ? (
+            <Page options={options} />
+          ) : (
+            <p role="status">
+              {slow
+                ? "Waking the server up. This can take about a minute."
+                : "Loading…"}
+            </p>
+          )}
+        </div>
       </main>
     </>
   );

@@ -3,7 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import request from "supertest";
 import { openLocal } from "../../db/directory-database.js";
-import { chooseAdvocates } from "../features/directory/matching.js";
+import { chooseAdvocates, SHOWN } from "../features/directory/matching.js";
+import { yearsSince } from "../features/directory/profile.js";
 
 const { createDirectoryApp, directoryConfig } =
   await import("../directory-app.js");
@@ -109,9 +110,9 @@ test("a profile is shown only after the administrator verifies it", async (t) =>
       "name",
       "near",
       "phone",
-      "practice",
       "practices",
       "qualifications",
+      "years",
     ].sort(),
   );
   assert.ok(!JSON.stringify(shown).includes("asha@example.test"));
@@ -187,49 +188,76 @@ test("only the administrator can read or review profiles", async (t) => {
   assert.equal(attempt.status, 403);
 });
 
-test("everyone who fits takes turns, and closed advocates are skipped", async (t) => {
-  const { call, clock, search, verified } = await setup(t);
-  const tokens = {};
-  for (const name of ["A", "Bb", "Ccc", "Dddd", "Eeeee", "Ffffff"])
-    tokens[name] = await verified(name);
-  const counts = {};
-  for (let i = 0; i < 10; i++) {
-    clock.now += 1000;
-    const shown = await search();
-    assert.equal(shown.length, 3);
-    for (const { name } of shown) counts[name] = (counts[name] || 0) + 1;
-  }
-  assert.deepEqual(Object.values(counts), [5, 5, 5, 5, 5, 5]);
-  await call("put", "/me/taking-cases", {
-    token: tokens.A,
-    body: { takingCases: false },
-  });
-  for (let i = 0; i < 4; i++) {
-    clock.now += 1000;
-    assert.ok(!(await search()).some(({ name }) => name === "A"));
-  }
+test("an advocate who stops taking cases is skipped until they resume", async (t) => {
+  const { call, search, verified } = await setup(t);
+  const token = await verified("Asha");
+  await verified("Bimal");
+  const take = (takingCases) =>
+    call("put", "/me/taking-cases", { token, body: { takingCases } });
+  const names = async () => (await search()).map(({ name }) => name).sort();
+  await take(false);
+  assert.deepEqual(await names(), ["Bimal"]);
+  await take(true);
+  assert.deepEqual(await names(), ["Asha", "Bimal"]);
 });
 
-test("nearer advocates come first, and the search widens only when it must", () => {
-  const advocate = (id, city, lastShown = 0) => ({
-    id,
-    lastShown,
-    profile: { cities: [city] },
-  });
-  const ids = (candidates) =>
-    chooseAdvocates(candidates, ranchi.place, () => 0).map(({ id }) => id);
-  const near = ["Ranchi, Jharkhand", "Khunti, Jharkhand"];
-  // Khunti is within 50 km, so it is as near as Ranchi and only turns decide.
-  assert.deepEqual(
-    ids([
-      advocate("ranchi", near[0], 2),
-      advocate("khunti", near[1], 1),
-      advocate("dhanbad", "Dhanbad, Jharkhand"),
-      advocate("dumka", "Dumka, Jharkhand"),
-    ]),
-    ["khunti", "ranchi", "dhanbad"],
+const advocateIn = (id, city, lastShown = 0) => ({
+  id,
+  lastShown,
+  profile: { cities: [city] },
+});
+const near = ["Ranchi, Jharkhand", "Khunti, Jharkhand"];
+
+test("everyone equally near gets the same number of turns", () => {
+  // Khunti is within 50 km of Ranchi, so it is just as near.
+  const all = Array.from({ length: SHOWN * 2 }, (_, i) =>
+    advocateIn(i, near[i % 2]),
   );
-  assert.deepEqual(ids([advocate("mumbai", "Mumbai, Maharashtra")]), []);
+  const turns = all.map(() => 0);
+  for (let search = 1; search <= 10; search++) {
+    const { chosen, more } = chooseAdvocates(all, near[0]);
+    assert.equal(chosen.length, SHOWN);
+    assert.equal(more, true);
+    for (const { id } of chosen) {
+      turns[id]++;
+      all[id].lastShown = search;
+    }
+  }
+  assert.deepEqual(new Set(turns), new Set([5]));
+});
+
+test("the search looks further away only when too few are near", () => {
+  const ids = (candidates) =>
+    chooseAdvocates(candidates, near[0], () => 0).chosen.map(({ id }) => id);
+  const dhanbad = advocateIn("dhanbad", "Dhanbad, Jharkhand");
+  const dumka = advocateIn("dumka", "Dumka, Jharkhand");
+  const two = [advocateIn("a", near[0], 2), advocateIn("b", near[1], 1)];
+  assert.deepEqual(ids([dumka, dhanbad, ...two]), ["b", "a", "dhanbad"]);
+  assert.deepEqual(ids([dhanbad, ...two, advocateIn("c", near[0], 3)]), [
+    "b",
+    "a",
+    "c",
+  ]);
+  assert.deepEqual(ids([dumka]), ["dumka"]);
+  assert.deepEqual(ids([advocateIn("mumbai", "Mumbai, Maharashtra")]), []);
+});
+
+test("clients can ask for a minimum number of years since enrolment", async (t) => {
+  const { call, search, verified } = await setup(t);
+  await verified("Asha");
+  await verified("Bimal", {
+    enrolmentDate: new Date().toISOString().slice(0, 10),
+  });
+  const names = async (minYears) =>
+    (await search({ ...ranchi, minYears })).map(({ name }) => name).sort();
+  assert.deepEqual(await names(0), ["Asha", "Bimal"]);
+  assert.deepEqual(await names(5), ["Asha"]);
+  const refused = await call("post", "/search", {
+    body: { ...ranchi, minYears: 7 },
+  });
+  assert.equal(refused.status, 400);
+  assert.equal(yearsSince("2009-08-14", Date.parse("2026-08-13")), 16);
+  assert.equal(yearsSince("2009-08-14", Date.parse("2026-08-14")), 17);
 });
 
 test("only the right password signs in, and the email is not case-sensitive", async (t) => {

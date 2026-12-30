@@ -19,9 +19,9 @@ let browser;
 try {
   browser = await chromium.launch({ channel: "chrome", headless: true });
   const errors = [];
-  const open = async () => {
+  const open = async (viewport = { width: 390, height: 844 }) => {
     const context = await browser.newContext({
-      viewport: { width: 390, height: 844 },
+      viewport,
       deviceScaleFactor: 2,
     });
     const page = await context.newPage();
@@ -33,7 +33,7 @@ try {
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
-      `${name} must fit a phone`,
+      `${name} must fit the screen`,
     );
     if (shots)
       await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
@@ -69,8 +69,7 @@ try {
   await client.goto(
     `${home}#?${new URLSearchParams({ practice: "Criminal defence", place: "Khunti, Jharkhand" })}`,
   );
-  const search = () =>
-    client.getByRole("button", { name: "Show advocates" }).click();
+  const search = () => client.getByRole("button", { name: "Search" }).click();
   await search();
   await client.getByText("No verified advocate").waitFor();
 
@@ -86,8 +85,27 @@ try {
 
   await search();
   await client.getByRole("heading", { name: "Asha Example" }).waitFor();
-  await client.getByText(/about \d+ km away/).waitFor();
+  await client.getByText(/\d+ km away/).waitFor();
+  await client.getByRole("button", { name: "Contact" }).click();
+  await client.getByRole("link", { name: "+91 98765 43210" }).waitFor();
   await shoot(client, "3-search");
+  // The browser's Back closes a profile and keeps the results.
+  await client.getByRole("button", { name: "View profile" }).click();
+  await client.getByText("JH/123/2009").waitFor();
+  await shoot(client, "4-profile");
+  await client.goBack();
+  await client.getByRole("button", { name: "View profile" }).waitFor();
+  await client.getByLabel("Years since enrolment").selectOption("15");
+  await client.getByRole("heading", { name: "1 advocate" }).waitFor();
+
+  const wide = await open({ width: 1200, height: 800 });
+  await wide.goto(home);
+  await wide.getByLabel("City").fill("Ranchi, Jharkhand");
+  await shoot(wide, "5-home-wide");
+  // Picking a problem searches straight away once the city is known.
+  await wide.getByRole("button", { name: /Road accident/ }).click();
+  await wide.getByRole("heading", { name: "Asha Example" }).waitFor();
+  await shoot(wide, "6-search-wide");
 
   await advocate.reload();
   await advocate.locator("#status[data-status=verified]").waitFor();
