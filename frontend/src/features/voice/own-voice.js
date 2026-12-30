@@ -4,6 +4,8 @@
  * each downloads it and the browser keeps it. Until it is ready, and on devices too slow
  * for it, speakers.js reads replies with the browser's voice instead.
  */
+import { spokenText } from "./spoken-text.js";
+
 const HUGGING_FACE = "https://huggingface.co";
 const MODELS = {
   latin: {
@@ -200,11 +202,15 @@ export function speakWithOwnVoice(text, { done, failed }) {
   };
   current = request;
   allowSound();
-  context
-    .resume()
-    .then(
-      () => over || engine.worker.postMessage({ type: "speak", id, text }),
-      fail,
-    );
+  context.resume().then(
+    () =>
+      over ||
+      engine.worker.postMessage({
+        type: "speak",
+        id,
+        text: spokenText(text),
+      }),
+    fail,
+  );
   return stop;
 }

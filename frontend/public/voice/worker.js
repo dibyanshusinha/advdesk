@@ -177,7 +177,7 @@ function initialState(manifest) {
         : dtype === "bool"
           ? new Uint8Array(size)
           : dtype === "float16"
-            ? new Uint16Array(size)
+            ? new (self.Float16Array || Uint16Array)(size)
             : new Float32Array(size);
     if (fill === "ones" && dtype !== "int64") data.fill(1);
     if (fill === "nan" && dtype === "float32") data.fill(NaN);
