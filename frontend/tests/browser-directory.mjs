@@ -157,12 +157,22 @@ try {
   await fill("Other costs", "Court fees");
   await fill("How long it may take", "2 to 4 months");
   await advocate.getByLabel(/does not depend on the result/).check();
+  await advocate.getByLabel(/pays only through AdvDesk/).check();
   await shoot(advocate, "9b-proposal");
   await advocate.getByRole("button", { name: "Send proposal" }).click();
   await advocate.getByText("Proposal sent.").waitFor();
   await client.reload();
   await client.getByRole("button", { name: /My requests/ }).click();
-  await client.getByRole("button", { name: /choose this advocate/ }).waitFor();
+  await client.getByText("AdvDesk is preparing your final price").waitFor();
+  await tab("Requests");
+  await admin.getByLabel("Charge for Asha Example, in rupees").fill("5000");
+  await shoot(admin, "10b-admin-charge");
+  await admin.getByRole("button", { name: "Set", exact: true }).click();
+  await admin.getByText("₹20,000").waitFor();
+  await client.reload();
+  await client.getByRole("button", { name: /My requests/ }).click();
+  await client.getByRole("button", { name: "Accept ₹20,000" }).waitFor();
+  assert.equal(await client.getByText("15,000").count(), 0);
   // The same requests are there on another device, after logging in.
   const phone = await open();
   await phone.goto(`${home}#requests`);
@@ -170,32 +180,21 @@ try {
   await phone.getByLabel("Password").fill("correct horse battery");
   await shoot(phone, "10a-client-log-in");
   await phone.getByRole("button", { name: "Log in" }).click();
-  await phone.getByRole("button", { name: /choose this advocate/ }).waitFor();
+  await phone.getByRole("button", { name: "Accept ₹20,000" }).waitFor();
   await shoot(client, "10-accepted");
-  await client.getByRole("button", { name: /choose this advocate/ }).click();
-  await client.getByText("Waiting for them to confirm").waitFor();
+  await client.getByRole("button", { name: "Accept ₹20,000" }).click();
+  await client.getByText("You accepted this price").waitFor();
+  await shoot(client, "10d-client-pay");
   await advocate.reload();
-  await advocate.getByText("AdvDesk is setting its amount").waitFor();
+  await advocate.getByText("once they pay").first().waitFor();
   assert.equal(await advocate.getByText("Client Example").count(), 0);
-  await tab("Requests");
-  await admin.getByLabel("Amount for Asha Example, in rupees").fill("700");
-  await shoot(admin, "10b-admin-amount");
-  await admin.getByRole("button", { name: "Set", exact: true }).click();
-  await admin.getByText("Waiting for the advocate to agree").waitFor();
-  await advocate.reload();
-  await advocate.getByText("₹700").waitFor();
-  await shoot(advocate, "10c-advocate-amount");
-  await advocate.getByRole("button", { name: /Agree and see/ }).click();
-  await advocate.getByText("Client Example").waitFor();
-  await client.reload();
-  await client.getByRole("button", { name: /My requests/ }).click();
+  await client.getByRole("button", { name: "Pay ₹20,000 (test)" }).click();
+  await client.getByText("Paid ₹20,000").waitFor();
   await client.getByRole("link", { name: "+91 98765 43210" }).waitFor();
-  await client.getByRole("button", { name: "Pay ₹15,000 (test)" }).click();
-  await client.getByText("Paid ₹15,000").waitFor();
   await shoot(client, "11-chosen");
   await advocate.reload();
   await advocate.getByText("Client Example").waitFor();
-  await advocate.getByText("paid your fee of ₹15,000").waitFor();
+  await advocate.getByText("Your fee is ₹15,000").waitFor();
   await shoot(advocate, "11b-advocate-paid");
   await admin.reload();
   await tab("Requests");
@@ -221,7 +220,7 @@ try {
   await advocate.getByLabel("Your email").waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "Advocate directory browser checks passed: signup, approval, a matter's list, requests, proposals, choosing, the amount for AdvDesk, test payment, admin search, settings, deletion and phone layout.",
+    "Advocate directory browser checks passed: signup, approval, a matter's list, requests, proposals, choosing, one final price, test payment, admin search, settings, deletion and phone layout.",
   );
 } finally {
   await browser?.close();

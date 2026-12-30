@@ -83,6 +83,7 @@ const boostSchema = z.strictObject({
   note: z.string().trim().min(5, "Write why, for your own record.").max(1000),
 });
 const chargeSchema = z.strictObject({
+  proposalAt: z.number(),
   amount: z
     .number({ error: "Enter the amount in rupees." })
     .int("Enter whole rupees.")
@@ -259,17 +260,6 @@ export function createDirectoryController(
         .json({ error: "This request can no longer be answered." });
     res.json({ requests: await store.cases.forAdvocate(id, now()) });
   });
-  router.post("/me/requests/:id/agree", advocate, async (req, res) => {
-    const body = parse(z.strictObject({ at: z.number() }), req, res);
-    if (!body) return;
-    const { id } = req.account;
-    const agreed = { at: body.at, now: now() };
-    if (!(await store.cases.agreeCharge(id, req.recordId, agreed)))
-      return res
-        .status(409)
-        .json({ error: "AdvDesk's amount changed, or this request ended." });
-    res.json({ requests: await store.cases.forAdvocate(id, now()) });
-  });
   router.delete("/me", anyone, async (req, res) => {
     await store.deleteAccount(req.account.id);
     res.json({});
@@ -333,11 +323,11 @@ export function createDirectoryController(
     if (!body) return;
     if (
       !testMoney ||
-      !(await store.cases.setCharge(req.recordId, body.amount, now()))
+      !(await store.cases.setCharge(req.recordId, { ...body, now: now() }))
     )
       return res
         .status(409)
-        .json({ error: "The amount for this request cannot be set now." });
+        .json({ error: "This proposal changed or ended. Reload the page." });
     res.json({ requests: await store.cases.latest(now()) });
   });
   router.get("/admin/profiles", admin, async (_req, res) =>

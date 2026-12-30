@@ -3,7 +3,7 @@
  * they can see the answers on any device. The first request opens their case. The server
  * learns only what the client typed in the request form. An advocate sees the kind of
  * case, the city and the note; name and phone numbers are exchanged once the client
- * chooses that advocate and the advocate agrees to AdvDesk's charge.
+ * has chosen that advocate and paid. The client gets one price, never its two parts.
  */
 import express from "express";
 import { z } from "zod";
@@ -40,6 +40,14 @@ export function createClientCase(store, { now, caseSchema, card, testMoney }) {
     advocateId: z.number().int().min(1).max(2_000_000_000),
   });
 
+  /** The proposal as the client sees it, once it has a price. `at` names this price. */
+  const priced = (proposal, charge) => {
+    if (!proposal || (testMoney && !charge)) return undefined;
+    const { fee, terms: _terms, ...rest } = proposal;
+    return testMoney
+      ? { ...rest, price: fee + charge.amount, at: charge.at }
+      : { ...rest, price: fee };
+  };
   const send = async (clientId, res) => {
     const found = await store.cases.find(clientId, now());
     if (!found)
@@ -47,8 +55,14 @@ export function createClientCase(store, { now, caseSchema, card, testMoney }) {
     res.json({
       ...found,
       requests: found.requests.map(
-        ({ profile, verified, verifiedAt, charge: _charge, ...request }) => ({
+        ({ profile, verified, verifiedAt, charge, payment, ...request }) => ({
           ...request,
+          proposal: priced(request.proposal, charge),
+          payment: payment && {
+            price: payment.price,
+            paidAt: payment.paidAt,
+            test: payment.test,
+          },
           verified,
           advocate: card({ id: request.advocateId, profile, verifiedAt }),
           contact:
@@ -127,20 +141,26 @@ export function createClientCase(store, { now, caseSchema, card, testMoney }) {
   router.post("/requests/:id/pay", async (req, res) => {
     if (!testMoney)
       return res.status(409).json({ error: "Online payment is not open yet." });
-    const body = parse(z.strictObject({ fee: z.number() }), req, res);
+    const body = parse(z.strictObject({ price: z.number() }), req, res);
     if (!body) return;
     const found = await store.cases.find(req.account.id, now());
     const chosen = found?.requests.find(
-      ({ id, status }) => id === req.recordId && status === "connected",
+      ({ id, status }) => id === req.recordId && status === "chosen",
     );
     // The client pays exactly what the page showed.
-    if (chosen?.proposal.fee !== body.fee)
+    if (!chosen || priced(chosen.proposal, chosen.charge).price !== body.price)
       return res
         .status(409)
         .json({ error: "The amount changed. Check it before you pay." });
-    const payment = { fee: body.fee, paidAt: now(), test: true };
+    const payment = {
+      price: body.price,
+      fee: chosen.proposal.fee,
+      charge: chosen.charge.amount,
+      paidAt: now(),
+      test: true,
+    };
     if (!(await store.cases.pay(req.account.id, req.recordId, payment)))
-      return res.status(409).json({ error: "This is already paid." });
+      return res.status(409).json({ error: "This cannot be paid now." });
     await send(req.account.id, res);
   });
   router.post(

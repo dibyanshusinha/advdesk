@@ -37,11 +37,12 @@ export function ProposalForm({ proposal, send, cancel }) {
     fee: proposal ? String(proposal.fee) : "",
   });
   const [fair, setFair] = useState(false);
+  const [terms, setTerms] = useState(false);
   const { busy, error, run } = useAction();
   const submit = run(() => {
     const { approach, covers, otherCosts, time, fee } = draft;
     return send({
-      ...{ approach, covers, otherCosts, time, fair },
+      ...{ approach, covers, otherCosts, time, fair, terms },
       fee: Number(fee),
     });
   });
@@ -80,7 +81,10 @@ export function ProposalForm({ proposal, send, cancel }) {
           inputMode="numeric"
           {...input("fee")}
         />
-        <small>Your estimate for this case. You receive all of it.</small>
+        <small>
+          Your estimate for this case. AdvDesk adds its own charge on top, and
+          the client sees one price.
+        </small>
       </label>
       {FIELDS.slice(1).map(field)}
       <label className="tick">
@@ -92,6 +96,20 @@ export function ProposalForm({ proposal, send, cancel }) {
         />
         My fee does not depend on the result, and I promise no result.
       </label>
+      <label className="tick">
+        <input
+          type="checkbox"
+          required
+          checked={terms}
+          onChange={(event) => setTerms(event.target.checked)}
+        />
+        I agree to this fee, and that AdvDesk adds its own charge to it. For the
+        work in this proposal, the client pays only through AdvDesk.
+      </label>
+      <p className="note">
+        Draft wording for testing, not a contract yet. You stay free to answer
+        your client honestly about your fee.
+      </p>
       <div className="actions">
         <button className="primary" disabled={busy}>
           {proposal ? "Update proposal" : "Send proposal"}
@@ -105,14 +123,20 @@ export function ProposalForm({ proposal, send, cancel }) {
   );
 }
 
-/** What the advocate wrote. The client pays this fee and nothing on top. */
+/** What the advocate wrote: with one price for the client, or the fee for the advocate. */
 export const ProposalDetails = ({ proposal }) => (
   <>
     <p className="approach">{proposal.approach}</p>
     <dl>
-      <dt>Fee</dt>
+      <dt>{proposal.price ? "Final price" : "Fee"}</dt>
       <dd>
-        <strong>{rupees(proposal.fee)}</strong>
+        <strong>{rupees(proposal.price ?? proposal.fee)}</strong>
+        {proposal.price && (
+          <small>
+            Indicative, for the work below. Includes the advocate&apos;s fee and
+            AdvDesk&apos;s charge.
+          </small>
+        )}
       </dd>
       <dt>It covers</dt>
       <dd>{proposal.covers}</dd>

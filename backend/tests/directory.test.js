@@ -392,6 +392,7 @@ const proposal = {
   otherCosts: "Court fees, about 500 rupees",
   time: "2 to 4 months",
   fair: true,
+  terms: true,
 };
 /** A client's case and the calls that act on it. */
 async function openCase(
@@ -461,41 +462,46 @@ test("contact details are exchanged only once a client chooses an advocate who a
   assert.doesNotMatch(JSON.stringify(await inbox(call, asha)), private_);
   assert.doesNotMatch(JSON.stringify(await client.requests()), private_);
 
+  const charge = async (amount, id = waiting.id) => {
+    const list = await call("get", "/admin/requests", { token: admin });
+    const { proposalAt } = list.body.requests.find((one) => one.id === id);
+    return call("put", `/admin/requests/${id}/charge`, {
+      token: admin,
+      body: { amount, proposalAt: proposalAt ?? 0 },
+    });
+  };
+  // Until AdvDesk adds its charge, the client sees that there is a proposal and no more.
+  assert.equal((await charge(5000)).status, 200);
   const proposed = async () =>
     (await client.requests()).find(({ status }) => status === "accepted");
   const read = await proposed();
   assert.equal(read.proposal.approach, proposal.approach);
-  assert.equal(read.proposal.fee, 15000);
+  assert.equal(read.proposal.price, 20000);
   // A proposal changed after the client read it must be read again.
   clock.now += 1000;
   await answer(asha, waiting.id, { ...proposal, fee: 20000 });
   assert.equal((await choose(waiting.id, read.proposal.at)).status, 409);
+  // The new proposal needs a new price, and a price changed since must be read again.
+  assert.equal((await proposed()).proposal, undefined);
+  await charge(900);
+  const { at } = (await proposed()).proposal;
+  clock.now += 1000;
+  await charge(700);
+  assert.equal((await choose(waiting.id, at)).status, 409);
   const chosen = await choose(waiting.id, (await proposed()).proposal.at);
   assert.equal(chosen.status, 200);
   assert.equal((await answer(asha, waiting.id, proposal)).status, 409);
-  // Choosing is not enough: the administrator sets the charge and the advocate agrees.
-  assert.doesNotMatch(JSON.stringify(chosen.body), /office@example|charge/);
+  // Choosing is not enough: the client pays one price first, and never sees its parts.
+  assert.doesNotMatch(JSON.stringify(chosen.body), /office@example/);
   assert.doesNotMatch(JSON.stringify(await inbox(call, asha)), private_);
-  const charge = (amount) =>
-    call("put", `/admin/requests/${waiting.id}/charge`, {
-      token: admin,
-      body: { amount },
-    });
-  const agree = (token, at) =>
-    call("post", `/me/requests/${waiting.id}/agree`, { token, body: { at } });
-  assert.equal((await agree(asha, 0)).status, 409);
-  assert.equal((await charge(900)).status, 200);
-  const asked = (await inbox(call, asha))[0].charge;
-  clock.now += 1000;
-  assert.equal((await charge(700)).status, 200);
-  // An amount changed after the advocate read it must be read again.
-  assert.equal((await agree(asha, asked.at)).status, 409);
-  const { at } = (await inbox(call, asha))[0].charge;
-  assert.equal((await agree(bimal, at)).status, 409);
-  assert.equal((await agree(asha, at)).status, 200);
   assert.equal((await charge(5000)).status, 409);
-  const connected = await client.act("get");
-  assert.doesNotMatch(JSON.stringify(connected.body), /charge/);
+  const pay = (price) =>
+    client.act("post", `/requests/${waiting.id}/pay`, { price });
+  assert.equal((await pay(20000)).status, 409);
+  const connected = await pay(20700);
+  assert.equal(connected.status, 200);
+  assert.equal((await pay(20700)).status, 409);
+  assert.doesNotMatch(JSON.stringify(connected.body), /charge|"fee"|20000/);
   const byName = Object.fromEntries(
     connected.body.requests.map((request) => [request.advocate.name, request]),
   );
@@ -517,15 +523,14 @@ test("contact details are exchanged only once a client chooses an advocate who a
     /Client Example|98765|[Bb]ail|hearings/,
   );
 
-  // The client pays the amount shown, once; after that nothing can be withdrawn.
-  const pay = (fee) =>
-    client.act("post", `/requests/${waiting.id}/pay`, { fee });
-  assert.equal((await pay(15000)).status, 409);
-  assert.equal((await pay(20000)).status, 200);
-  assert.equal((await pay(20000)).status, 409);
   const [paid] = await inbox(call, asha);
-  assert.equal(paid.payment.fee, 20000);
-  assert.equal(paid.payment.test, true);
+  assert.deepEqual(paid.payment, {
+    fee: 20000,
+    paidAt: clock.now,
+    test: true,
+  });
+  assert.doesNotMatch(JSON.stringify(paid), /charge|700/);
+  assert.equal(seen.requests.at(-1).payment.charge, 700);
   const late = await client.act("post", `/requests/${waiting.id}/withdraw`);
   assert.equal(late.status, 409);
   const refused = await call("get", "/admin/requests", { token: asha });
@@ -538,7 +543,7 @@ test("contact details are exchanged only once a client chooses an advocate who a
 
 test("a client can choose again when the chosen advocate pulls out", async (t) => {
   const context = await setup(t);
-  const { call, verified } = context;
+  const { call, verified, admin } = context;
   const tokens = {
     Asha: await verified("Asha"),
     Bimal: await verified("Bimal"),
@@ -555,6 +560,13 @@ test("a client can choose again when the chosen advocate pulls out", async (t) =
     await client.ask(name);
     await answer(name, proposal);
   }
+  const { requests } = (await call("get", "/admin/requests", { token: admin }))
+    .body;
+  for (const { id, proposalAt } of requests)
+    await call("put", `/admin/requests/${id}/charge`, {
+      token: admin,
+      body: { amount: 500, proposalAt },
+    });
   const choose = async (name) => {
     const request = (await client.requests()).find(
       ({ advocate }) => advocate.name === name,
@@ -628,6 +640,13 @@ test("an advocate taken down neither gets requests nor sees clients", async (t) 
   const [{ id }] = await inbox(call, token);
   const accept = { token, body: { proposal } };
   await call("post", `/me/requests/${id}/answer`, accept);
+  const [{ proposalAt }] = (
+    await call("get", "/admin/requests", { token: context.admin })
+  ).body.requests;
+  await call("put", `/admin/requests/${id}/charge`, {
+    token: context.admin,
+    body: { amount: 500, proposalAt },
+  });
   await review("Asha", "return");
   assert.deepEqual(await inbox(call, token), []);
   const [{ proposal: sent }] = await client.requests();
@@ -691,8 +710,18 @@ test("contact details are masked in what each side writes before the client choo
       body: { proposal: { ...proposal, ...changes } },
     });
   assert.equal((await send({ fair: false })).status, 400);
+  assert.equal((await send({ terms: false })).status, 400);
   assert.equal((await send({ fee: 0 })).status, 400);
   assert.equal((await send({ approach: "Ring 9876543210" })).status, 200);
+  const { requests } = (
+    await context.call("get", "/admin/requests", { token: context.admin })
+  ).body;
+  await context.call("put", `/admin/requests/${id}/charge`, {
+    token: context.admin,
+    body: { amount: 500, proposalAt: requests[0].proposalAt },
+  });
+  // What the advocate agreed to is recorded with the proposal.
+  assert.equal((await inbox(context.call, token))[0].proposal.terms, "draft-1");
   const [seen] = await client.requests();
   assert.equal(seen.proposal.approach, "Ring [hidden]");
 });

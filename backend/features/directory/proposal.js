@@ -7,6 +7,8 @@ import { z } from "zod";
 import { maskContact } from "../../../frontend/src/shared/mask.js";
 import { line } from "./profile.js";
 
+// Change this whenever the wording of the advocate's agreement in Proposal.jsx changes.
+export const TERMS = "draft-1";
 const MAX_FEE = 10_000_000;
 const masked = (label, max) => line(label, max).transform(maskContact);
 
@@ -26,5 +28,9 @@ export const proposalSchema = z
       true,
       "Confirm that the fee does not depend on the result.",
     ),
+    terms: z.literal(true, "Agree to how the client pays first."),
   })
-  .transform(({ fair: _confirmed, ...proposal }) => proposal);
+  .transform(({ fair: _fair, terms: _terms, ...proposal }) => ({
+    ...proposal,
+    terms: TERMS,
+  }));

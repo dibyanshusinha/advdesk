@@ -1,4 +1,4 @@
-/** The client's requests: wait for proposals, compare them, agree to one, then pay. */
+/** The client's requests: wait for proposals, compare prices, choose one, then pay. */
 import { client } from "./api.js";
 import { AdvocateFacts, ContactLinks } from "./Advocate.jsx";
 import { ErrorText } from "./ErrorText.jsx";
@@ -13,12 +13,14 @@ const time = (at) =>
 const STATUS = {
   waiting: ({ answerBy }) => `Waiting for an answer until ${time(answerBy)}.`,
   expired: () => "No answer within 24 hours. You can ask someone else.",
-  accepted: () => "Sent you a proposal.",
+  accepted: ({ proposal }) =>
+    proposal
+      ? "Sent you a proposal."
+      : "Sent a proposal. AdvDesk is preparing your final price.",
   declined: () => "Cannot take your case.",
   withdrawn: () => "You withdrew this request.",
   closed: () => "Closed, because you chose another advocate.",
-  chosen: () =>
-    "You chose this advocate. Waiting for them to confirm, then you see each other's details.",
+  chosen: () => "You accepted this price. Pay to connect with the advocate.",
   connected: () => "You are connected with this advocate.",
 };
 const OPEN = ["waiting", "accepted", "chosen", "connected"];
@@ -43,7 +45,9 @@ export function MyRequests({ mine, setMine, end, busy: ending, options }) {
   const chosen = mine.requests.some(({ status }) =>
     ["chosen", "connected"].includes(status),
   );
-  const proposals = mine.requests.filter(({ status }) => status === "accepted");
+  const proposals = mine.requests.filter(
+    ({ status, proposal }) => status === "accepted" && proposal,
+  );
   return (
     <section id="my-requests">
       <h1>My requests</h1>
@@ -60,7 +64,7 @@ export function MyRequests({ mine, setMine, end, busy: ending, options }) {
             <thead>
               <tr>
                 <th>Advocate</th>
-                <th>Fee</th>
+                <th>Final price</th>
                 <th>Other costs</th>
                 <th>Likely time</th>
               </tr>
@@ -69,7 +73,7 @@ export function MyRequests({ mine, setMine, end, busy: ending, options }) {
               {proposals.map(({ id, advocate, proposal }) => (
                 <tr key={id}>
                   <td>{advocate.name}</td>
-                  <td>{rupees(proposal.fee)}</td>
+                  <td>{rupees(proposal.price)}</td>
                   <td>{proposal.otherCosts}</td>
                   <td>{proposal.time}</td>
                 </tr>
@@ -77,8 +81,8 @@ export function MyRequests({ mine, setMine, end, busy: ending, options }) {
             </tbody>
           </table>
           <p className="note">
-            Newest request first. A lower fee may cover less work, so read each
-            proposal in full.
+            Newest request first. A lower price may cover less work, so read
+            each proposal in full.
           </p>
         </section>
       )}
@@ -87,18 +91,14 @@ export function MyRequests({ mine, setMine, end, busy: ending, options }) {
           <p className="status">{STATUS[request.status](request)}</p>
           <AdvocateFacts advocate={request.advocate} />
           {["accepted", "chosen", "connected"].includes(request.status) &&
-            request.proposal && (
-              <>
-                <ProposalDetails proposal={request.proposal} />
-              </>
-            )}
-          {request.status === "connected" && (
+            request.proposal && <ProposalDetails proposal={request.proposal} />}
+          {["chosen", "connected"].includes(request.status) && (
             <Payment
               request={request}
               busy={busy}
               open={options.testMoney}
               pay={change(request, "pay", {
-                fee: request.proposal.fee,
+                price: request.proposal?.price,
               })}
             />
           )}
@@ -122,17 +122,20 @@ export function MyRequests({ mine, setMine, end, busy: ending, options }) {
             </p>
           )}
           <div className="actions">
-            {request.status === "accepted" && request.verified && !chosen && (
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={change(request, "choose", {
-                  at: request.proposal.at,
-                })}
-              >
-                Agree and choose this advocate
-              </button>
-            )}
+            {request.status === "accepted" &&
+              request.proposal &&
+              request.verified &&
+              !chosen && (
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={change(request, "choose", {
+                    at: request.proposal.at,
+                  })}
+                >
+                  Accept {rupees(request.proposal.price)}
+                </button>
+              )}
             {OPEN.includes(request.status) && !request.payment && (
               <button disabled={busy} onClick={change(request, "withdraw")}>
                 {["chosen", "connected"].includes(request.status)
@@ -141,12 +144,11 @@ export function MyRequests({ mine, setMine, end, busy: ending, options }) {
               </button>
             )}
           </div>
-          {request.status === "accepted" && (
+          {request.status === "accepted" && request.proposal && (
             <p className="note">
-              Once you choose and the advocate confirms, you see each
-              other&apos;s contact details and your other requests close. You
-              pay only the advocate&apos;s fee, after you can speak to them.
-              AdvDesk may charge the advocate for the case.
+              You pay AdvDesk, and AdvDesk pays the advocate. Once you have
+              paid, you and the advocate see each other&apos;s contact details
+              and your other requests close.
             </p>
           )}
         </article>
@@ -170,7 +172,7 @@ function Payment({ request, busy, open, pay }) {
   if (request.payment)
     return (
       <p className="status paid">
-        Paid {rupees(request.payment.fee)} on {time(request.payment.paidAt)}.
+        Paid {rupees(request.payment.price)} on {time(request.payment.paidAt)}.
         {request.payment.test && " This was a test: no money moved."}
       </p>
     );
@@ -179,9 +181,12 @@ function Payment({ request, busy, open, pay }) {
   return (
     <div className="pay">
       <button className="primary" disabled={busy} onClick={pay}>
-        Pay {rupees(request.proposal.fee)} (test)
+        Pay {rupees(request.proposal.price)} (test)
       </button>
-      <p className="note">Test payment. No money moves and no card is asked.</p>
+      <p className="note">
+        You see each other&apos;s contact details once you pay. This is a test:
+        no money moves and no card is asked.
+      </p>
     </div>
   );
 }

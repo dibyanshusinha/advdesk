@@ -569,3 +569,6 @@ a.button {
 .charge-form p {
   grid-column: 1 / -1;
 }
+dd small {
+  display: block;
+}

@@ -4,10 +4,10 @@
  * case at a time. It is deleted when they end it or delete their account, or after KEEP_MS.
  *
  * A request goes from waiting to accepted, with the advocate's proposal, or declined, or
- * withdrawn by the client. The client then chooses one proposal. The administrator sets
- * AdvDesk's charge to the advocate for that case, and once the advocate agrees the two are
- * connected: they see each other's details and the other requests close. Amounts are in
- * whole rupees.
+ * withdrawn by the client. The administrator adds AdvDesk's charge to each proposal, and
+ * the client sees the two as one price. The client chooses one price and pays it, which
+ * connects the two: they see each other's details and the other requests close. Amounts
+ * are in whole rupees.
  */
 const DAY = 24 * 60 * 60_000;
 export const ANSWER_MS = DAY;
@@ -127,16 +127,16 @@ export async function createCaseStore({ query, transaction }) {
       });
     },
     /**
-     * Agree to one proposal, as the client read it (`at` is when it was sent). With
-     * `connect` there is no charge to agree first. False if it is not possible any more,
-     * also when the advocate has changed the proposal since.
+     * Choose one proposal, as the client read it: `at` is when its price was set, or with
+     * `connect`, where there is no price to pay, when the proposal was sent. False if it
+     * is not possible any more, also when the proposal or price has changed since.
      */
     choose(clientId, requestId, { at, connect }) {
       return withCase(clientId, async (query, { id }) => {
         const chosen = await query(
           `UPDATE requests SET status = $4 FROM profiles
            WHERE id = $1 AND case_id = $2 AND requests.status = 'accepted'
-             AND (proposal->>'at')::float8 = $3
+             AND (${connect ? "proposal" : "charge"}->>'at')::float8 = $3
              AND NOT EXISTS (SELECT 1 FROM requests other
                WHERE other.case_id = $2 AND other.status IN ('chosen', 'connected'))
              AND profiles.account_id = requests.account_id AND profiles.status = 'verified'
@@ -147,37 +147,27 @@ export async function createCaseStore({ query, transaction }) {
         return chosen.length > 0;
       });
     },
-    /** What AdvDesk asks the chosen advocate for. A new amount replaces the last one. */
-    async setCharge(requestId, amount, now) {
+    /** AdvDesk's charge on top of the proposal sent at `proposalAt`, until it is chosen. */
+    async setCharge(requestId, { amount, proposalAt, now }) {
       const rows = await query(
-        "UPDATE requests SET charge = $1 WHERE id = $2 AND status = 'chosen' RETURNING id",
-        [JSON.stringify({ amount, at: now }), requestId],
+        `UPDATE requests SET charge = $1 WHERE id = $2 AND status = 'accepted'
+           AND (proposal->>'at')::float8 = $3 RETURNING id`,
+        [JSON.stringify({ amount, at: now }), requestId, proposalAt],
       );
       return rows.length > 0;
     },
-    /** The advocate agrees to the charge they read (`at`), which connects the two. */
-    agreeCharge(accountId, requestId, { at, now }) {
-      return transaction(async (query) => {
-        const [agreed] = await query(
-          `UPDATE requests SET status = 'connected', charge = charge || jsonb_build_object('agreedAt', $4::float8)
-           FROM profiles WHERE id = $1 AND requests.account_id = $2 AND requests.status = 'chosen'
-             AND (charge->>'at')::float8 = $3
-             AND profiles.account_id = $2 AND profiles.status = 'verified'
-           RETURNING case_id`,
-          [requestId, accountId, at, now],
-        );
-        if (agreed) await closeOthers(query, agreed.case_id);
-        return !!agreed;
-      });
-    },
-    /** Record what was paid for the chosen request. False if it is paid or not chosen. */
+    /** Record the payment, which connects the two. False if it is paid or not chosen. */
     pay(clientId, requestId, payment) {
       return withCase(clientId, async (query, { id }) => {
-        const rows = await query(
-          "UPDATE requests SET payment = $1 WHERE id = $2 AND case_id = $3 AND status = 'connected' AND payment IS NULL RETURNING id",
+        const paid = await query(
+          `UPDATE requests SET payment = $1, status = 'connected' FROM profiles
+           WHERE id = $2 AND case_id = $3 AND requests.status = 'chosen'
+             AND profiles.account_id = requests.account_id AND profiles.status = 'verified'
+           RETURNING id`,
           [JSON.stringify(payment), requestId, id],
         );
-        return rows.length > 0;
+        if (paid.length) await closeOthers(query, id);
+        return paid.length > 0;
       });
     },
     /** A paid request cannot be withdrawn. */
@@ -190,7 +180,7 @@ export async function createCaseStore({ query, transaction }) {
         return rows.length > 0;
       });
     },
-    /** An advocate's requests. Who the client is stays hidden until the client chooses. */
+    /** An advocate's requests. Who the client is stays hidden until they are connected. */
     async forAdvocate(accountId, now) {
       await forget(now);
       const rows = await query(
@@ -199,8 +189,11 @@ export async function createCaseStore({ query, transaction }) {
          WHERE account_id = $1 AND profiles.status = 'verified' ORDER BY requests.id DESC`,
         [accountId],
       );
-      return rows.map((row) => ({
+      return rows.map(({ charge: _charge, payment, ...row }) => ({
         ...read(row, now),
+        payment: payment
+          ? { fee: payment.fee, paidAt: payment.paidAt, test: payment.test }
+          : undefined,
         practice: row.practice,
         place: row.place,
         note: row.note,
@@ -212,11 +205,13 @@ export async function createCaseStore({ query, transaction }) {
     },
     /**
      * Send a proposal in time, or decline (no proposal). Until the client chooses, a
-     * proposal can still be changed; it can be taken back until they are connected.
+     * proposal can still be changed, which clears its price; it can be taken back until
+     * they are connected.
      */
     async answer(accountId, requestId, proposal, now) {
       const rows = await query(
-        `UPDATE requests SET status = $1, proposal = COALESCE($5::jsonb, proposal) FROM profiles
+        `UPDATE requests SET status = $1, proposal = COALESCE($5::jsonb, proposal),
+           charge = CASE WHEN $5::jsonb IS NULL THEN charge END FROM profiles
          WHERE id = $2 AND requests.account_id = $3 AND profiles.account_id = $3 AND profiles.status = 'verified'
            AND ((requests.status = 'waiting' AND requested > $4) OR requests.status = 'accepted'
              OR (requests.status = 'chosen' AND $5::jsonb IS NULL))
@@ -236,12 +231,13 @@ export async function createCaseStore({ query, transaction }) {
       const rows = await query(
         `SELECT requests.*, practice, place, data->>'name' AS advocate FROM requests
          JOIN cases ON cases.id = case_id JOIN profiles USING (account_id)
-         ORDER BY requests.status = 'chosen' DESC, requests.id DESC LIMIT 200`,
+         ORDER BY (requests.status = 'accepted' AND charge IS NULL) DESC, requests.id DESC LIMIT 200`,
       );
       return rows.map((row) => ({
         ...read(row, now),
         // What was written to the client stays between the two of them.
         proposal: undefined,
+        proposalAt: row.proposal?.at,
         fee: row.proposal?.fee,
         practice: row.practice,
         place: row.place,

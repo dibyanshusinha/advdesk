@@ -69,8 +69,7 @@ export async function createDirectoryApp({
     createDirectoryController(store, {
       adminKey,
       now,
-      // Pretend payments, and charges to advocates that need legal advice first, must
-      // never reach a public site.
+      // Pretend payments and prices must never reach a public site.
       testMoney: !pageOrigin,
       clientOf: pageOrigin ? forwardedClient : (req) => req.ip,
     }),

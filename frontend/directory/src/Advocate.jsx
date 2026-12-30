@@ -92,7 +92,7 @@ export function AdvocateProfile({ advocate: a, actions, back }) {
                   their fee and time, or declines.
                 </li>
                 <li>
-                  Choose one proposal. Once the advocate confirms, you see each
+                  Choose one proposal. Once you have paid, you see each
                   other&apos;s contact details.
                 </li>
               </ol>

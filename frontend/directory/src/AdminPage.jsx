@@ -127,7 +127,7 @@ const REQUEST_STATUS = {
   accepted: "Proposal sent",
   declined: "Declined",
   withdrawn: "Withdrawn",
-  chosen: "Chosen by the client",
+  chosen: "Accepted, not paid yet",
   connected: "Connected",
   closed: "Client chose another",
 };
@@ -146,9 +146,9 @@ function Requests() {
       <h1>Requests to advocates</h1>
       <p className="note">
         The latest 200. A client&apos;s name, phone and note are not shown here.
-        When a client chooses an advocate, set what AdvDesk charges that
-        advocate for the case. They see the client only after they agree. This
-        is a test: get legal advice before charging real advocates.
+        When an advocate sends a proposal, add AdvDesk&apos;s charge for that
+        case. The client then sees one final price, without the two parts. This
+        is a test: no money moves.
       </p>
       <ErrorText error={failure} />
       <div className="card scroll">
@@ -161,8 +161,9 @@ function Requests() {
                 <th>Case</th>
                 <th>Advocate</th>
                 <th>Status</th>
-                <th>Fee</th>
-                <th>AdvDesk&apos;s amount</th>
+                <th>Advocate&apos;s fee</th>
+                <th>AdvDesk&apos;s charge</th>
+                <th>Client pays</th>
               </tr>
             </thead>
             <tbody>
@@ -175,12 +176,18 @@ function Requests() {
                   </td>
                   <td>{request.advocate}</td>
                   <td>{REQUEST_STATUS[request.status]}</td>
+                  <td>{request.fee && rupees(request.fee)}</td>
                   <td>
-                    {request.fee && rupees(request.fee)}
-                    {request.payment && <small>Paid (test)</small>}
+                    <ChargeCell
+                      key={request.proposalAt}
+                      request={request}
+                      setRequests={setRequests}
+                    />
                   </td>
                   <td>
-                    <ChargeCell request={request} setRequests={setRequests} />
+                    {request.charge &&
+                      rupees(request.fee + request.charge.amount)}
+                    {request.payment && <small>Paid (test)</small>}
                   </td>
                 </tr>
               ))}
@@ -192,22 +199,17 @@ function Requests() {
   );
 }
 
-/** What AdvDesk asks the advocate for this case; fixed once they agree. */
+/** AdvDesk's charge on top of the advocate's fee; fixed once the client accepts. */
 function ChargeCell({ request, setRequests }) {
   const { charge } = request;
   const [amount, setAmount] = useState(charge ? String(charge.amount) : "");
   const { busy, error, run } = useAction();
-  if (request.status !== "chosen")
-    return charge ? (
-      <>
-        {rupees(charge.amount)}
-        <small>{charge.agreedAt ? "Agreed" : "Not agreed"}</small>
-      </>
-    ) : null;
+  if (request.status !== "accepted")
+    return charge ? rupees(charge.amount) : null;
   const save = run(async () => {
     const result = await admin.api(`/admin/requests/${request.id}/charge`, {
       method: "PUT",
-      body: { amount: Number(amount) },
+      body: { amount: Number(amount), proposalAt: request.proposalAt },
     });
     setRequests(result.requests);
   });
@@ -218,12 +220,16 @@ function ChargeCell({ request, setRequests }) {
         min="0"
         step="1"
         required
-        aria-label={`Amount for ${request.advocate}, in rupees`}
+        aria-label={`Charge for ${request.advocate}, in rupees`}
         value={amount}
         onChange={(event) => setAmount(event.target.value)}
       />
       <button disabled={busy}>{charge ? "Change" : "Set"}</button>
-      {charge && <small>Waiting for the advocate to agree</small>}
+      <small>
+        {charge
+          ? "The client can see the price"
+          : "The client is waiting for the price"}
+      </small>
       <ErrorText error={error} />
     </form>
   );
