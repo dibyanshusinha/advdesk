@@ -3,9 +3,9 @@ import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";
 
 export default [
-  { ignores: ["frontend/dist/**", "frontend/dist-pages/**", "node_modules/**"] },
+  { ignores: ["frontend/dist/**", "frontend/dist-pages/**", "frontend/dist-directory/**", "node_modules/**"] },
   {
-    files: ["frontend/src/**/*.{js,jsx}"],
+    files: ["frontend/src/**/*.{js,jsx}", "frontend/directory/src/**/*.{js,jsx}"],
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "module",
@@ -26,6 +26,7 @@ export default [
     files: [
       "backend/**/*.{js,mjs}",
       "db/**/*.js",
+      "frontend/directory/vite.config.js",
       "frontend/scripts/**/*.mjs",
       "frontend/tests/**/*.mjs",
       "*.js",

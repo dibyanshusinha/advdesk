@@ -10,5 +10,6 @@ playwright-report/
 
 /frontend/dist/
 /frontend/dist-pages/
+/frontend/dist-directory/
 
 .DS_Store

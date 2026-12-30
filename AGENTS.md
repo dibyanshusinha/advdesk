@@ -14,6 +14,7 @@ AdvDesk is a local, single-user voice and text legal-support chat built with Nod
 - `docs/architecture/`: implementation specifications.
 - `docs/plans/`: historical product plans; they do not describe the current app.
 - `env/.env.example`: supported configuration settings.
+- `backend/directory-app.js`, `backend/features/directory/`, `db/advocate-directory.js`, `frontend/directory/`: the advocate directory, a separate public site with its own server and Postgres database. Never give it conversations or matters, and never rank advocates. Read `docs/architecture/advocate-directory.md` first.
 
 ## Build, Test, and Development Commands
 
@@ -34,7 +35,7 @@ Use ES modules with explicit file extensions in relative imports. Follow existin
 
 ## Testing Guidelines
 
-Tests use `node:test`, strict assertions, and Supertest for API checks. Name regression files `backend/tests/conversation-*.test.js` and describe observable behavior in test names. Mock model responses: `backend/tests/model-test-environment.js` sets a dummy Claude key and tests inject a fake `fetch`, so no hosted API is called. Add regressions for changed behavior and run build and unit/API checks before submitting. Run browser checks for interface or intake-flow changes. No numeric coverage threshold is configured.
+Tests use `node:test`, strict assertions, and Supertest for API checks. Name regression files `backend/tests/conversation-*.test.js` or `directory*.test.js` and describe observable behavior in test names. Mock model responses: `backend/tests/model-test-environment.js` sets a dummy Claude key and tests inject a fake `fetch`, so no hosted API is called. Add regressions for changed behavior and run build and unit/API checks before submitting. Run browser checks for interface or intake-flow changes. No numeric coverage threshold is configured.
 
 ## Commit & Pull Request Guidelines
 

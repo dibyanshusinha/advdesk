@@ -1,0 +1,197 @@
+/* Same palette as the conversation app (frontend/styles/app.css). */
+:root {
+  color-scheme: dark;
+  font-family:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  line-height: 1.55;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #11151d;
+  color: #f2f3f5;
+}
+#root {
+  max-width: 680px;
+  margin: auto;
+  padding: 20px 16px 64px;
+}
+header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 28px;
+}
+nav {
+  display: flex;
+  gap: 18px;
+  font-size: 14px;
+}
+a {
+  color: #9db9f2;
+}
+nav a {
+  padding: 8px 0;
+  color: #adb6c5;
+  text-decoration: none;
+}
+nav a[aria-current] {
+  color: #f2f3f5;
+  box-shadow: 0 2px #4568af;
+}
+h1 {
+  margin: 0 0 6px;
+  font-size: 26px;
+  line-height: 1.25;
+}
+h2,
+h3 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+section > h2 {
+  margin-top: 28px;
+}
+.note,
+small {
+  color: #adb6c5;
+  font-size: 14px;
+}
+.card {
+  margin: 16px 0;
+  padding: 18px;
+  background: #1b2230;
+  border: 1px solid #ffffff1f;
+  border-radius: 14px;
+}
+.card > :first-child {
+  margin-top: 0;
+}
+.card > :last-child {
+  margin-bottom: 0;
+}
+label {
+  display: grid;
+  gap: 6px;
+  margin: 14px 0;
+  font-size: 14px;
+}
+.tick {
+  grid-template-columns: 20px 1fr;
+  gap: 10px;
+  margin: 10px 0;
+}
+.tick input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0;
+}
+input:not([type="checkbox"]),
+select,
+textarea {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 16px;
+  color: inherit;
+  background: #11151d;
+  border: 1px solid #ffffff3d;
+  border-radius: 10px;
+}
+[aria-invalid] {
+  border-color: #ff9c9c !important;
+}
+fieldset {
+  margin: 18px 0;
+  padding: 0;
+  border: 0;
+}
+legend {
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+button {
+  min-height: 44px;
+  padding: 10px 16px;
+  font: inherit;
+  font-size: 14px;
+  color: #f2f3f5;
+  background: #253044;
+  border: 1px solid #ffffff1f;
+  border-radius: 12px;
+  cursor: pointer;
+}
+button.primary {
+  background: #4568af;
+}
+button:disabled {
+  opacity: 0.6;
+}
+:focus-visible {
+  outline: 2px solid #9db9f2;
+  outline-offset: 2px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+}
+summary {
+  padding: 10px 0;
+  color: #adb6c5;
+  font-size: 14px;
+  cursor: pointer;
+}
+.chosen {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.reasons {
+  margin: 0 0 14px;
+  padding-left: 20px;
+}
+dl {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 6px 14px;
+  margin: 0 0 14px;
+  font-size: 14px;
+}
+dt {
+  color: #adb6c5;
+}
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+blockquote {
+  margin: 0 0 12px;
+  padding-left: 12px;
+  border-left: 3px solid #4568af;
+}
+.error {
+  color: #ffb1b1;
+}
+@media (max-width: 460px) {
+  dl {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  dd {
+    margin-bottom: 8px;
+  }
+}

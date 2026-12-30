@@ -1,17 +1,24 @@
 /**
- * Development launcher: start/restart the local server while source files change.
+ * Development launcher: start/restart a local server while source files change.
+ * Pass "directory" to run the advocate directory instead of the conversation app.
  */
 import { spawn } from "node:child_process";
 
+const directory = process.argv[2] === "directory";
 const child = spawn(
   process.execPath,
   // Watch application sources explicitly: Vite writes dependency caches while
   // starting, which can trigger a restart loop with Node's import-graph watcher.
   [
     "--watch-path=backend",
-    "--watch-path=db/intake-sessions.js",
+    ...(directory
+      ? [
+          "--watch-path=db/advocate-directory.js",
+          "--watch-path=db/directory-database.js",
+        ]
+      : ["--watch-path=db/intake-sessions.js"]),
     "--watch-path=env",
-    "backend/server.js",
+    directory ? "backend/directory-server.js" : "backend/server.js",
   ],
   {
     stdio: "inherit",

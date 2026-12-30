@@ -20,6 +20,7 @@ async function check(dir) {
 await check("backend");
 await check("db");
 await check("frontend/src");
+await check("frontend/directory");
 const html = await readFile("frontend/index.html", "utf8");
 if (!html.includes('src="/src/main.jsx"'))
   throw new Error("React entrypoint is missing");

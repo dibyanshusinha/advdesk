@@ -48,6 +48,10 @@ Keep port 3002 **private** in the Ports tab: AdvDesk has no login of its own, so
 
 Type or speak, edit a statement, retry a failed reply, or resume the active chat after reload. A reply that was still being prepared when you reloaded is collected automatically. Each message uses one model call with the recent conversation; very long conversations stay stored in full, and only the most recent part (`ADVDESK_MODEL_CONTEXT_CHARS`) is sent to the model. Change assistant behaviour in [`reply-prompt.md`](backend/features/conversation/reply-prompt.md).
 
+## Advocate directory
+
+A separate site where advocates sign up, you verify them, and clients find verified advocates nearby. Run it with `npm run dev:directory` and open <http://127.0.0.1:3003>. Setup, free hosting and its rules are in [the directory guide](docs/architecture/advocate-directory.md).
+
 ## Code map
 
 Follow the [guided reading order](docs/architecture/repository.md#reading-the-code). Modules have purpose comments and inline explanations at recovery and persistence boundaries.
@@ -70,6 +74,7 @@ npm run lint      # ESLint for all code plus a Prettier check
 npm test
 npm run test:e2e
 npm run test:e2e:dev
+npm run test:e2e:directory # Advocate signup, review and search
 npm run test:e2e:pages # The GitHub Pages build, with mocked model replies
 npm run check:llm # Optional live model call with fictional text
 ```
