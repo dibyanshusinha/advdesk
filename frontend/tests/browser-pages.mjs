@@ -6,7 +6,6 @@ import { readFile, rm } from "node:fs/promises";
 import { extname } from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { newLoginKey } from "../src/browser/login-key.js";
 
 const root = new URL("../dist-pages/", import.meta.url);
 const policy = await readFile(
@@ -49,18 +48,12 @@ function seal(settings) {
     return error.stderr.toString();
   }
 }
-const loginKey = await newLoginKey();
+const loginKey = "My own Key 7";
 const access = {
   ADVDESK_PAGES_API_KEY: KEY,
   ADVDESK_PAGES_LOGIN_KEY: loginKey,
 };
-// A login key a person made up is refused, and errors never repeat a secret.
-const refused = seal({
-  ...access,
-  ADVDESK_PAGES_LOGIN_KEY: "Ranchi-2026-lawyer!!",
-});
-assert.match(refused, /npm run login-key/);
-assert.ok(!refused.includes("Ranchi") && !refused.includes(KEY));
+// Both secrets are needed; any login key is accepted.
 assert.match(seal({ ADVDESK_PAGES_API_KEY: KEY }), /ADVDESK_PAGES_LOGIN_KEY/);
 assert.equal(seal(access), "");
 const published = await readFile(new URL("access.json", root), "utf8");
@@ -150,12 +143,10 @@ try {
   };
   await page.locator("#login").waitFor();
   assert.equal(await page.locator("#message").count(), 0);
-  await logIn(loginKey.slice(0, -1));
-  await page.getByText("not a complete login key").waitFor();
-  await logIn(await newLoginKey());
-  await page.getByText("does not open this page").waitFor();
-  // Spaces and capitals, as a phone keyboard may add, do not matter.
-  await logIn(` ${loginKey.toUpperCase()} `);
+  await logIn(loginKey.toLowerCase());
+  await page.getByText("That login key is not right.").waitFor();
+  // A phone keyboard may add a space at the end.
+  await logIn(`${loginKey} `);
   await page.locator("#new-matter").click();
   await send("A bike hit my car.");
   await reply(1);
@@ -224,8 +215,7 @@ try {
   const readable = await page.evaluate(() =>
     JSON.stringify([{ ...localStorage }, { ...sessionStorage }]),
   );
-  for (const secret of [KEY, loginKey, loginKey.replaceAll("-", "")])
-    assert.ok(!readable.includes(secret));
+  for (const secret of [KEY, loginKey]) assert.ok(!readable.includes(secret));
   assert.ok(!(await page.content()).includes(KEY));
 
   // Publishing again, here with Claude, keeps this device signed in.
@@ -274,10 +264,7 @@ try {
   await page.reload();
   await logIn(loginKey);
   await page.locator("#new-matter").waitFor();
-  assert.equal(
-    seal({ ...access, ADVDESK_PAGES_LOGIN_KEY: await newLoginKey() }),
-    "",
-  );
+  assert.equal(seal({ ...access, ADVDESK_PAGES_LOGIN_KEY: "another key" }), "");
   await page.reload();
   await page.locator("#login").waitFor();
   assert.deepEqual(problems, []);

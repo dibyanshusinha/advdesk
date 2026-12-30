@@ -3,7 +3,7 @@
  * Uses Node's own modules only, so publishing can run it where no package has run.
  */
 import { stat, writeFile } from "node:fs/promises";
-import { deriveKey, readLoginKey, seal } from "../src/browser/login-key.js";
+import { deriveKey, seal } from "../src/browser/login-key.js";
 import { PROVIDERS } from "../src/browser/providers.js";
 
 const setting = (name) => process.env[name]?.trim();
@@ -14,15 +14,11 @@ const stop = (message) => {
 
 const output = new URL("../dist-pages/", import.meta.url);
 const apiKey = setting("ADVDESK_PAGES_API_KEY");
+const loginKey = setting("ADVDESK_PAGES_LOGIN_KEY");
 const provider = setting("ADVDESK_PAGES_PROVIDER") || "gemini";
 if (!apiKey) stop("Add the GitHub Actions secret ADVDESK_PAGES_API_KEY.");
-if (!setting("ADVDESK_PAGES_LOGIN_KEY"))
-  stop("Add the GitHub Actions secret ADVDESK_PAGES_LOGIN_KEY.");
-const loginKey = await readLoginKey(setting("ADVDESK_PAGES_LOGIN_KEY"));
-if (!loginKey)
-  stop(
-    "ADVDESK_PAGES_LOGIN_KEY must be a key made by `npm run login-key`. A key you choose yourself could be guessed, because the encrypted copy is public.",
-  );
+// The logs of a public repository are public, so say nothing here about the key itself.
+if (!loginKey) stop("Add the GitHub Actions secret ADVDESK_PAGES_LOGIN_KEY.");
 if (!Object.hasOwn(PROVIDERS, provider))
   stop(
     `ADVDESK_PAGES_PROVIDER must be one of: ${Object.keys(PROVIDERS).join(", ")}`,

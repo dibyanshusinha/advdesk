@@ -3,7 +3,7 @@
  * the page. The API key is held in memory only; to stay signed in, the browser stores
  * a decryption key that scripts can use but cannot read out.
  */
-import { deriveKey, readLoginKey, unseal } from "./login-key.js";
+import { deriveKey, unseal } from "./login-key.js";
 import { readDeviceKey, removeDeviceKey, writeDeviceKey } from "./store.js";
 
 let sealed = null;
@@ -28,11 +28,10 @@ export async function logIn(text, remember) {
   if (!sealed) await restoreAccess();
   if (!sealed)
     return "Could not load the login data. Check your connection and try again.";
-  const loginKey = await readLoginKey(text);
-  if (!loginKey) return "That is not a complete login key. Check for a typo.";
-  const key = await deriveKey(loginKey);
+  const key = await deriveKey(text);
   access = await unseal(sealed, key);
-  if (!access) return "That login key does not open this page.";
+  if (!access)
+    return "That login key is not right. Check for a typo and capital letters.";
   if (remember) await writeDeviceKey(key);
   else await removeDeviceKey();
   return null;
