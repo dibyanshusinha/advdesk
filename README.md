@@ -71,7 +71,6 @@ Follow the [guided reading order](docs/architecture/repository.md#reading-the-co
 - `frontend/src/pages/`: home, conversation and matter screens.
 - `frontend/src/features/workspace/`: browser state, requests, edits and recovery.
 - `frontend/src/features/voice/`: browser speech recognition and playback. The person picks English, Hindi or Hinglish, which sets what the app listens for, how replies are written and how they are spoken.
-- `backend/features/conversation/speech.js`: the natural voice (Google Gemini text-to-speech). It needs a Gemini key: the chat key if chat uses Gemini, or `ADVDESK_VOICE_API_KEY`. Without one, or when its daily limit is used up, the browser's own voice reads the reply.
 - `frontend/src/browser/`: stand-in for the server in the GitHub Pages build.
 - `backend/features/conversation/`: session API, conversation turn, matter brief, prompt and model adapters.
 - `db/intake-sessions.js`: conversation persistence and transcript history.
@@ -97,7 +96,7 @@ API tests need local sockets. Browser checks use Chrome on port 3019, mocked rep
 
 ## Stored data
 
-The app remains single-user: it listens on loopback only, reached from this computer or through your own private codespace port. Working text and history survive server restarts in `db/data/intake.sqlite`. A conversation is deleted 30 days after its last message by default (configurable 1–90 days), or immediately when you start a new conversation. The active browser chat is retained in session storage. Browser speech services, the voice provider and the model provider may process conversation/audio remotely according to their own settings.
+The app remains single-user: it listens on loopback only, reached from this computer or through your own private codespace port. Working text and history survive server restarts in `db/data/intake.sqlite`. A conversation is deleted 30 days after its last message by default (configurable 1–90 days), or immediately when you start a new conversation. The active browser chat is retained in session storage. Browser speech services and the model provider may process conversation/audio remotely according to their own settings.
 
 The server only accepts assistant replies it generated itself (or, when continuing an expired conversation in a fresh session, replies imported from the browser copy, which are recorded as imported). Transcript history keeps the original text and every version before an edit or deletion.
 

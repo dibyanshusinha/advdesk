@@ -49,7 +49,6 @@ export function createWorkspace() {
     voiceConsent: readLocal("advdesk-voice-consent", false) === true,
     retentionDays: 30,
     attachmentsEnabled: false,
-    naturalVoice: false,
     uploading: false,
     sendAnswer: false,
     dialog: null,
@@ -536,13 +535,10 @@ export function createWorkspace() {
       disposed = false;
       const controller = new AbortController();
       api("/settings", { signal: controller.signal })
-        .then(({ retentionDays, attachments, naturalVoice }) => {
+        .then(({ retentionDays, attachments }) => {
           if (disposed) return;
           if (retentionDays) update({ retentionDays });
-          update({
-            attachmentsEnabled: attachments === true,
-            naturalVoice: naturalVoice === true,
-          });
+          update({ attachmentsEnabled: attachments === true });
         })
         .catch(() => {
           /* The consent text falls back to the default period. */

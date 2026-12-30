@@ -70,8 +70,7 @@ try {
     ),
   );
   const outside = [];
-  const requests = [],
-    spoken = [];
+  const requests = [];
   let next = { status: 200 };
   await context.route(
     (url) => url.origin !== new URL(home).origin,
@@ -92,14 +91,6 @@ try {
       }
       if (request.method() === "OPTIONS")
         return route.fulfill({ status: 204, headers: cors });
-      if (request.url().includes("/interactions")) {
-        spoken.push(request);
-        const data = Buffer.alloc(2400).toString("base64");
-        return route.fulfill({
-          headers: { ...cors, "content-type": "text/event-stream" },
-          body: `data: ${JSON.stringify({ event_type: "step.delta", delta: { type: "audio", data } })}\n\n`,
-        });
-      }
       requests.push({
         url: request.url(),
         headers: request.headers(),
@@ -172,13 +163,6 @@ try {
     { role: "system", content: policy + languageNote("english") },
     { role: "user", content: "A bike hit my car." },
   ]);
-
-  // The natural voice goes straight from the page to Google, with its strict policy on.
-  await page.getByLabel("Play message").last().click();
-  await page.locator("#voice-state").filter({ hasText: "Your turn" }).waitFor();
-  assert.equal(spoken.length, 1);
-  assert.equal(spoken[0].headers()["x-goog-api-key"], KEY);
-  assert.match(spoken[0].postDataJSON().input[0].content[0].text, /^Reply 1\./);
 
   // Photos reach the model and survive a reload, as does the conversation.
   await page.locator("#attach-input").setInputFiles({

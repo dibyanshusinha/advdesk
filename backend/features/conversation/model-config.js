@@ -3,8 +3,6 @@
  * The default is Claude through the Anthropic API; any OpenAI-compatible endpoint
  * (OpenAI, a local Ollama or LM Studio, OpenRouter, a company gateway) also works.
  */
-import { SPEECH_ORIGIN } from "./speech.js";
-
 const configError = (message) =>
   Object.assign(new Error(message), { code: "MODEL_CONFIG_ERROR" });
 
@@ -80,22 +78,6 @@ export function completionUrl() {
   )
     throw configError("Invalid ADVDESK_OPENAI_BASE_URL");
   return `${base.href.replace(/\/+$/, "")}/chat/completions`;
-}
-
-/**
- * The key for the natural speaking voice, or undefined to use the browser's own voice.
- * It comes from Google, so a Gemini chat key also works for it.
- */
-export function speechKey() {
-  const own = process.env.ADVDESK_VOICE_API_KEY?.trim();
-  if (own) return own;
-  try {
-    const model = serverModel();
-    if (model.url && new URL(model.url).origin === SPEECH_ORIGIN)
-      return model.apiKey || undefined;
-  } catch {
-    /* The chat reports a model setting that is wrong. */
-  }
 }
 
 /** Whether the model is sent shared photos (ADVDESK_MODEL_VISION=false turns this off). */

@@ -30,14 +30,11 @@ export function WorkspaceDialogs() {
         <p>
           Your browser’s speech service may send audio to its provider to turn
           it into text. Conversation text is stored on this {place} and sent to{" "}
-          {provider} for replies.{" "}
-          {s.naturalVoice &&
-            "Replies are sent to Google to be read aloud in a natural voice. "}
-          Conversations are deleted after {s.retentionDays} days without a new
-          message, or when you start a new conversation. Browser copies remain
-          until you clear browser storage. Provider processing and retention
-          depend on the gateway and its upstream services. You can pause at any
-          time or type instead.
+          {provider} for replies. Conversations are deleted after{" "}
+          {s.retentionDays} days without a new message, or when you start a new
+          conversation. Browser copies remain until you clear browser storage.
+          Provider processing and retention depend on the gateway and its
+          upstream services. You can pause at any time or type instead.
         </p>
         <div className="actions">
           <button

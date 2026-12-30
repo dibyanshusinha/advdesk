@@ -5,18 +5,7 @@
  * Stop/restart guards prevent late recognition events from sending stale or duplicate input.
  */
 import { languageOf } from "./languages.js";
-import {
-  allowSound,
-  canPlaySound,
-  canUseBrowserVoice,
-  speakNaturally,
-  speakWithBrowser,
-} from "./speakers.js";
-
-// The server reads replies up to this length (SPEECH_MAX there).
-const NATURAL_MAX = 5000;
-// After a failure, such as a used-up daily limit, do not make every reply wait for it.
-const NATURAL_RETRY_MS = 10 * 60000;
+import { canUseBrowserVoice, speakWithBrowser } from "./speakers.js";
 
 // Browser resources live outside render state; every callback checks session ownership.
 export function createVoiceController({ get, update, add, respond }) {
@@ -28,8 +17,7 @@ export function createVoiceController({ get, update, add, respond }) {
   let pendingVoiceTurn = false,
     pendingSpeech = null,
     generation = 0,
-    stopSound = null,
-    naturalAfter = 0;
+    stopSound = null;
   const mode = (voiceMode, status) =>
     update({ voiceMode, ...(status ? { status } : {}) });
   function silence() {
@@ -78,43 +66,19 @@ export function createVoiceController({ get, update, add, respond }) {
       if (active) start();
       else mode("paused", status);
     };
-    const browserVoice = (status) => {
-      if (!mine()) return;
-      if (!canUseBrowserVoice())
-        return unavailable(
-          "Read the reply · Speech is unavailable in this browser",
-        );
-      mode("speaking", status);
-      // Hindi script needs a Hindi voice whatever was chosen.
-      const lang = /[\u0900-\u097f]/.test(text)
-        ? "hi-IN"
-        : languageOf(language).recognition;
-      stopSound = speakWithBrowser(text, lang, {
-        done,
-        failed: () =>
-          unavailable("Speech unavailable · You can read the reply"),
-      });
-    };
-    if (
-      !get().naturalVoice ||
-      !canPlaySound() ||
-      text.length > NATURAL_MAX ||
-      Date.now() < naturalAfter
-    )
-      return browserVoice("AdvDesk is speaking");
+    if (!canUseBrowserVoice())
+      return unavailable(
+        "Read the reply · Speech is unavailable in this browser",
+      );
     mode("speaking", "AdvDesk is speaking");
-    stopSound = speakNaturally(
-      { text, language },
-      {
-        done,
-        failed(heard) {
-          if (!mine()) return;
-          naturalAfter = Date.now() + NATURAL_RETRY_MS;
-          if (heard) unavailable("The voice stopped · Read the rest below");
-          else browserVoice("AdvDesk is speaking · Basic voice for now");
-        },
-      },
-    );
+    // Hindi script needs a Hindi voice whatever was chosen.
+    const lang = /[\u0900-\u097f]/.test(text)
+      ? "hi-IN"
+      : languageOf(language).recognition;
+    stopSound = speakWithBrowser(text, lang, {
+      done,
+      failed: () => unavailable("Speech unavailable · You can read the reply"),
+    });
   }
   function start() {
     update({ page: "conversation" });
@@ -216,7 +180,6 @@ export function createVoiceController({ get, update, add, respond }) {
     speak,
     finishResponse,
     toggle() {
-      allowSound();
       if (get().voiceMode === "speaking") {
         pauseCapture();
         start();
@@ -239,11 +202,9 @@ export function createVoiceController({ get, update, add, respond }) {
         /* Consent is asked again next time if storage is unavailable. */
       }
       active = true;
-      allowSound();
       speak(languageOf(get().preferences.language).intro);
     },
     beginResponse() {
-      if (get().preferences.voice) allowSound();
       clearTimeout(turnTimer);
       clearTimeout(restart);
       pendingVoiceTurn = false;

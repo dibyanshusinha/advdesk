@@ -10,10 +10,6 @@ import {
   MAX_FILES_PER_SESSION,
   replyTo,
 } from "../../../backend/features/conversation/turn.js";
-import {
-  speechInput,
-  streamSpeech,
-} from "../../../backend/features/conversation/speech.js";
 import { claudeEffort } from "../../../backend/features/conversation/model-config.js";
 import { conversationFailure } from "../../../backend/features/conversation/errors.js";
 import { currentAccess, restoreAccess } from "./access.js";
@@ -160,25 +156,13 @@ async function answer({ sessionId, requestId, turns, language }, signal) {
   return response;
 }
 
-/** Speech for one reply, straight from the provider this page already uses. */
-export const speech = (body, signal) =>
-  streamSpeech((url, init) => fetch(url, init), {
-    ...speechInput.parse(body),
-    apiKey: currentAccess().apiKey,
-    signal,
-  });
-
 export async function api(
   path = "",
   { body, signal, method = body ? "POST" : "GET" } = {},
 ) {
   if (path === "") return answer(body, signal);
   if (path === "/settings")
-    return {
-      retentionDays: RETENTION_DAYS,
-      attachments: true,
-      naturalVoice: currentAccess()?.provider === "gemini",
-    };
+    return { retentionDays: RETENTION_DAYS, attachments: true };
   if (path === "/session") {
     session = {
       id: crypto.randomUUID(),

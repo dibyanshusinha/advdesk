@@ -421,19 +421,7 @@ try {
   );
   await voiceContext.close();
 
-  // Languages and the natural voice: listen in Hindi, speak with streamed audio, and
-  // fall back to the browser's voice when the service is not available.
-  let speechCalls = [],
-    speechFails = false;
-  app.locals.speechKey = () => "test";
-  app.locals.streamSpeech = async function* (_transport, body) {
-    speechCalls.push({ text: body.text, language: body.language });
-    if (speechFails)
-      throw Object.assign(new Error("Limit"), { code: "SPEECH_LIMIT" });
-    // An odd split: samples must survive being cut across chunks.
-    yield new Uint8Array(4801);
-    yield new Uint8Array(4799);
-  };
+  // Languages: listening, the reading voice and the reply all follow the choice.
   const languageContext = await browser.newContext();
   await languageContext.addInitScript(() => {
     window.recognitions = [];
@@ -482,18 +470,15 @@ try {
   await spoken.locator("#consent-start").click();
   // The greeting is read in Hinglish, then listening starts by itself.
   await spoken.waitForFunction(() => window.recognitions.length === 1);
-  assert.deepEqual(
-    speechCalls.map(({ language }) => language),
-    ["hinglish"],
-  );
-  assert.match(speechCalls[0].text, /^Namaste/);
+  const greeting = await spoken.evaluate(() => window.browserSpoke.splice(0));
+  assert.equal(greeting[0][0], "hi-IN");
+  assert.match(greeting[0][1], /^Namaste/);
   // Changing the language while listening keeps what was already said.
   await spoken.evaluate(() => {
     const final = [{ transcript: "मेरा phone चोरी हो गया" }];
     final.isFinal = true;
     window.testRecognition.onresult({ resultIndex: 0, results: [final] });
   });
-  speechFails = true;
   const languageReply = spoken.waitForRequest(
     (r) => r.url().endsWith("/api/conversation") && r.method() === "POST",
   );
@@ -512,7 +497,6 @@ try {
     "en-IN",
   ]);
   assert.equal(await spoken.evaluate(() => window.browserSpoke[0][0]), "en-IN");
-  assert.equal(speechCalls.length, 2);
   await languageContext.close();
   assert.deepEqual(errors, []);
   console.log(

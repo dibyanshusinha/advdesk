@@ -16,8 +16,7 @@ import {
   prepareMatter,
 } from "./conversation.js";
 import { matterInput } from "./matter.js";
-import { speechKey, visionEnabled } from "./model-config.js";
-import { speechInput, streamSpeech } from "./speech.js";
+import { visionEnabled } from "./model-config.js";
 import { conversationFailure } from "./errors.js";
 
 const DAY = 86400000;
@@ -65,8 +64,6 @@ export function createConversationController(app) {
   const sessions = new Map();
   app.locals.converse = converse;
   app.locals.prepareMatter = prepareMatter;
-  app.locals.streamSpeech = streamSpeech;
-  app.locals.speechKey = speechKey;
   const store = (app.locals.sessionStore = createSessionStore());
   const days = retentionDays();
   // Expiry slides forward on every save, so an active conversation never expires mid-use.
@@ -111,51 +108,8 @@ export function createConversationController(app) {
   }
 
   router.get("/settings", (_req, res) =>
-    res.json({
-      retentionDays: days,
-      attachments: visionEnabled(),
-      naturalVoice: Boolean(app.locals.speechKey()),
-    }),
+    res.json({ retentionDays: days, attachments: visionEnabled() }),
   );
-
-  // Read a reply aloud: raw PCM, sent on as it is generated. Nothing is stored.
-  router.post("/speech", async (req, res) => {
-    const cancellation = new AbortController();
-    res.on("close", () => cancellation.abort());
-    try {
-      const parsed = speechInput.safeParse(req.body);
-      if (!parsed.success)
-        throw httpError(400, "This text could not be read aloud.");
-      const apiKey = app.locals.speechKey();
-      if (!apiKey) throw httpError(404, "The natural voice is not set up.");
-      const speech = app.locals.streamSpeech(fetch, {
-        ...parsed.data,
-        apiKey,
-        signal: cancellation.signal,
-      });
-      for await (const chunk of speech) {
-        if (!res.headersSent)
-          res
-            .type("application/octet-stream")
-            .set("Cache-Control", "no-store")
-            .set("X-Content-Type-Options", "nosniff");
-        res.write(chunk);
-      }
-      res.end();
-    } catch (error) {
-      if (cancellation.signal.aborted) return;
-      if (!error.status)
-        console.error("Speech failed:", error.code || error.name);
-      // Part of the audio is already sent: break off so the browser notices.
-      if (res.headersSent) return res.destroy();
-      res.status(error.status || 503).json({
-        error: error.status
-          ? error.message
-          : "The natural voice is not available right now.",
-        code: error.code,
-      });
-    }
-  });
 
   // Share a photo (or a still frame from a video) for the next message to reference.
   router.post("/session/:id/files", (req, res) => {

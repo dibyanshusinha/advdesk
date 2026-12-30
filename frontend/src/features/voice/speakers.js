@@ -1,110 +1,7 @@
-/**
- * Two ways to read a reply aloud. The natural voice plays speech as it arrives from the
- * server; the browser's own voice is used when that is not set up or not available.
- * Each returns stop(), and calls done() or failed() unless it was stopped first.
- */
-import { speech } from "../../shared/api.js";
-
-const RATE = 24000;
-const FIRST_SOUND_MS = 12000;
-const KEPT_REPLIES = 6;
-let context;
-// Recent audio, so that playing a message again does not generate it again.
-const kept = new Map();
-
-/** Browsers only allow sound after a tap, so call this from the person's own action. */
-export function allowSound() {
-  const Context = window.AudioContext || window.webkitAudioContext;
-  if (!Context) return;
-  context ||= new Context();
-  if (context.state !== "running") context.resume().catch(() => {});
-}
-
-export const canPlaySound = () =>
-  Boolean(window.AudioContext || window.webkitAudioContext);
-
-/** failed(heard) says whether part of the reply had already been heard. */
-export function speakNaturally(body, { done, failed }) {
-  const key = JSON.stringify(body);
-  const controller = new AbortController();
-  const sources = new Set();
-  let ended = false,
-    received = false,
-    finished = false,
-    next = 0,
-    odd = null;
-  const stop = () => {
-    ended = true;
-    clearTimeout(slow);
-    controller.abort();
-    for (const source of sources) source.stop();
-    sources.clear();
-  };
-  const fail = () => {
-    if (ended) return;
-    stop();
-    failed(received);
-  };
-  const slow = setTimeout(fail, FIRST_SOUND_MS);
-  const finish = () => {
-    if (ended || !finished || sources.size) return;
-    ended = true;
-    done();
-  };
-  function schedule(bytes) {
-    // A 16-bit sample can be split between two chunks.
-    if (odd !== null) bytes = Uint8Array.of(odd, ...bytes);
-    odd = bytes.length % 2 ? bytes.at(-1) : null;
-    const samples = bytes.length >> 1;
-    if (!samples) return;
-    const view = new DataView(bytes.buffer, bytes.byteOffset);
-    const buffer = context.createBuffer(1, samples, RATE);
-    const channel = buffer.getChannelData(0);
-    for (let i = 0; i < samples; i++)
-      channel[i] = view.getInt16(i * 2, true) / 32768;
-    const source = context.createBufferSource();
-    source.buffer = buffer;
-    source.connect(context.destination);
-    source.onended = () => {
-      sources.delete(source);
-      finish();
-    };
-    // A short lead hides uneven arrival; later chunks follow without a gap.
-    next = Math.max(next, context.currentTime + 0.15);
-    source.start(next);
-    next += buffer.duration;
-    sources.add(source);
-  }
-  (async () => {
-    try {
-      allowSound();
-      await context.resume();
-      if (ended) return;
-      const chunks = [];
-      for await (const chunk of kept.get(key) ||
-        speech(body, controller.signal)) {
-        if (ended) return;
-        received = true;
-        clearTimeout(slow);
-        chunks.push(chunk);
-        schedule(chunk);
-      }
-      if (ended) return;
-      if (!received) return fail();
-      kept.delete(key);
-      kept.set(key, chunks);
-      if (kept.size > KEPT_REPLIES) kept.delete(kept.keys().next().value);
-      finished = true;
-      finish();
-    } catch {
-      fail();
-    }
-  })();
-  return stop;
-}
+/** Read a reply aloud with the best voice installed in the browser. */
 
 /** Whole sentences where possible, so the voice does not drop in the middle of one. */
-export function sentences(text, limit = 260) {
+function sentences(text, limit = 260) {
   const chunks = [];
   for (const sentence of text.match(/[^.!?।\n]+[.!?।\n]*\s*/g) || [text]) {
     let rest = sentence.trim();
@@ -138,6 +35,7 @@ function browserVoice(lang) {
 export const canUseBrowserVoice = () =>
   Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
 
+/** Returns stop(). Calls done() or failed() unless it was stopped first. */
 export function speakWithBrowser(text, lang, { done, failed }) {
   const synthesis = window.speechSynthesis;
   const chunks = sentences(text);
