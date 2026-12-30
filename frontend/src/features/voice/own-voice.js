@@ -1,9 +1,10 @@
 /**
  * AdvDesk's own voice, made on the person's device by /voice/worker.js. It has one model
- * for English letters (also used for Hinglish) and one for Hindi script. The first use of
- * each downloads it and the browser keeps it. Until it is ready, and on devices too slow
- * for it, speakers.js reads replies with the browser's voice instead.
+ * for English and one for Hindi script. The first use of
+ * each downloads it and the browser keeps it. A reply waits for that rather than being
+ * read in another voice; the greetings are ready-made clips, so they play at once.
  */
+import { LANGUAGES } from "./languages.js";
 import { spokenText } from "./spoken-text.js";
 
 const HUGGING_FACE = "https://huggingface.co";
@@ -19,6 +20,8 @@ const MODELS = {
     bytes: 125360000,
     // Voice Studio's embedding of the advocate's designed reference clip.
     voice: { url: "advocate-english.f32", shape: [1, 103, 1024] },
+    // Lets the last word fade out instead of cutting it.
+    framesAfterEnd: 4,
     endAbove: -4,
     temperature: 0.7,
     gain: 0.9,
@@ -44,25 +47,29 @@ const MODELS = {
   },
 };
 const RATE = 24000;
-const FIRST_SOUND_MS = 10000;
+// Longest silence from the engine before giving up on a reply.
+const PATIENCE_MS = 20000;
 const keptFlag = (name) => `advdesk-own-voice-${name}`;
 
 let context,
   requests = 0,
+  wanted = "latin",
   current = null;
 // Per model: { worker, state } with state loading, ready or unavailable.
 const engines = {};
 const listeners = new Set();
 
-const publish = (value) => {
+/** Tell the page about the model being waited for, or else the chosen language's. */
+function publish() {
+  const engine =
+    current?.engine?.state === "loading" ? current.engine : engines[wanted];
+  const value = { state: engine?.state ?? "off", percent: engine?.percent };
   for (const listener of listeners) listener(value);
-};
+}
 /** Follow a download: { state, percent }. */
 export const onOwnVoice = (listener) => listeners.add(listener);
 
 const modelFor = (text) => (/[\u0900-\u097f]/.test(text) ? "hindi" : "latin");
-export const canReadAloud = (text) =>
-  engines[modelFor(text)]?.state === "ready";
 
 /** Browsers only allow sound after a tap, so call this from the person's own action. */
 export function allowSound() {
@@ -74,7 +81,7 @@ export function allowSound() {
 
 /** Load what an earlier visit already downloaded for this language. */
 export function loadKeptVoice(language) {
-  const name = language === "hindi" ? "hindi" : "latin";
+  const name = (wanted = language === "hindi" ? "hindi" : "latin");
   try {
     if (localStorage.getItem(keptFlag(name)) === MODELS[name].url) load(name);
   } catch {
@@ -82,10 +89,18 @@ export function loadKeptVoice(language) {
   }
 }
 
-/** Start getting the voice ready for a language, or for the script of a text. */
-export const loadOwnVoice = (language) =>
-  load(language === "hindi" ? "hindi" : "latin");
-export const loadVoiceFor = (text) => load(modelFor(text));
+/** Get the voice ready for a language, dropping another's unfinished download. */
+export function loadOwnVoice(language) {
+  wanted = language === "hindi" ? "hindi" : "latin";
+  for (const [name, engine] of Object.entries(engines)) {
+    if (name === wanted || engine.state !== "loading") continue;
+    if (current?.engine === engine) continue;
+    engine.worker.terminate();
+    delete engines[name];
+  }
+  load(wanted);
+  publish();
+}
 
 function load(name) {
   if (
@@ -99,26 +114,27 @@ function load(name) {
     return;
   const model = MODELS[name];
   const base = new URL("voice/", document.baseURI);
-  const engine = (engines[name] = { state: "loading" });
-  publish({ state: "loading", percent: 0 });
+  const engine = (engines[name] = { state: "loading", percent: 0 });
+  publish();
   const fail = () => {
     engine.worker?.terminate();
-    engine.worker = null;
-    engine.state = "unavailable";
-    publish({ state: "unavailable" });
+    // The next reply tries again.
+    delete engines[name];
     if (current?.engine === engine) current.fail();
+    publish();
   };
   engine.worker = new Worker(new URL("worker.js", base));
   engine.worker.onerror = fail;
-  let percent = 0;
   engine.worker.onmessage = ({ data }) => {
     if (data.type === "progress") {
       const next = Math.min(99, Math.floor((data.loaded / data.total) * 100));
-      if (next !== percent)
-        publish({ state: "loading", percent: (percent = next) });
+      if (next === engine.percent) return;
+      engine.percent = next;
+      publish();
     } else if (data.type === "ready") {
       engine.state = "ready";
-      publish({ state: "ready" });
+      publish();
+      if (current?.engine === engine) current.begin();
       try {
         localStorage.setItem(keptFlag(name), model.url);
       } catch {
@@ -139,22 +155,30 @@ function load(name) {
 }
 
 /**
- * Read `text` aloud. Returns stop(). Calls done(), or failed(heard) where `heard` says
- * whether part of it was already played, unless it was stopped first.
+ * Read `text` aloud. Returns stop(). Calls started() at the first sound, then done(), or
+ * failed(heard) where `heard` says whether part of it was played, unless stopped first.
+ * If the voice is still being downloaded, it calls waiting() and speaks once it can.
  */
-export function speakWithOwnVoice(text, { done, failed }) {
+export function speakWithOwnVoice(text, { waiting, started, done, failed }) {
   const id = ++requests;
-  const engine = engines[modelFor(text)];
   const sources = new Set();
+  const held = [];
   let over = false,
     complete = false,
-    next = 0;
+    asked = false,
+    next = 0,
+    patience;
+  const end = () => {
+    over = true;
+    clearTimeout(patience);
+    if (current !== request) return;
+    current = null;
+    publish();
+  };
   const stop = () => {
     if (over) return;
-    over = true;
-    clearTimeout(slow);
-    if (current === request) current = null;
-    engine.worker?.postMessage({ type: "stop" });
+    end();
+    if (asked) request.engine.worker.postMessage({ type: "stop" });
     for (const source of sources) source.stop();
   };
   const fail = () => {
@@ -163,54 +187,95 @@ export function speakWithOwnVoice(text, { done, failed }) {
     stop();
     failed(heard);
   };
-  const slow = setTimeout(fail, FIRST_SOUND_MS);
   const finish = () => {
     if (over || !complete || sources.size) return;
-    over = true;
-    if (current === request) current = null;
+    end();
     done();
   };
+  const expectMore = () => {
+    clearTimeout(patience);
+    patience = setTimeout(fail, PATIENCE_MS);
+  };
+  function play(buffer) {
+    if (!next) started();
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(context.destination);
+    source.onended = () => {
+      sources.delete(source);
+      finish();
+    };
+    // A short lead hides uneven arrival; later pieces follow without a gap.
+    next = Math.max(next, context.currentTime + 0.2);
+    source.start(next);
+    next += buffer.duration;
+    sources.add(source);
+  }
+  function playSamples(data) {
+    const buffer = context.createBuffer(1, data.length, RATE);
+    buffer.copyToChannel(data, 0);
+    play(buffer);
+  }
+  async function playClip(file) {
+    const response = await fetch(new URL(`voice/${file}`, document.baseURI));
+    if (!response.ok) throw new Error("The greeting is missing");
+    const buffer = await context.decodeAudioData(await response.arrayBuffer());
+    if (over) return;
+    complete = true;
+    play(buffer);
+  }
   const request = {
     id,
-    engine,
+    engine: null,
     fail,
+    begin() {
+      if (over || asked) return;
+      asked = true;
+      expectMore();
+      request.engine.worker.postMessage({
+        type: "speak",
+        id,
+        text: spokenText(text),
+      });
+    },
     receive({ type, data, speed }) {
       if (over) return;
       if (type === "error") return fail();
       if (type === "end") {
+        clearTimeout(patience);
         complete = true;
-        // Speech made slower than it is spoken would stutter: leave it to the browser.
-        if (speed < 1.1) engine.state = "unavailable";
+        // Slower than it is spoken: from now on finish making it before playing it.
+        request.engine.slow = speed < 1.1;
+        held.forEach(playSamples);
         return finish();
       }
-      clearTimeout(slow);
-      const buffer = context.createBuffer(1, data.length, RATE);
-      buffer.copyToChannel(data, 0);
-      const source = context.createBufferSource();
-      source.buffer = buffer;
-      source.connect(context.destination);
-      source.onended = () => {
-        sources.delete(source);
-        finish();
-      };
-      // A short lead hides uneven arrival; later pieces follow without a gap.
-      next = Math.max(next, context.currentTime + 0.2);
-      source.start(next);
-      next += buffer.duration;
-      sources.add(source);
+      expectMore();
+      if (request.engine.slow) held.push(data);
+      else playSamples(data);
     },
   };
+  function useEngine() {
+    if (over) return;
+    const name = modelFor(text);
+    load(name);
+    request.engine = engines[name];
+    if (!request.engine) return fail();
+    if (request.engine.state === "ready") request.begin();
+    else {
+      publish();
+      waiting();
+    }
+  }
   current = request;
   allowSound();
-  context.resume().then(
-    () =>
-      over ||
-      engine.worker.postMessage({
-        type: "speak",
-        id,
-        text: spokenText(text),
-      }),
-    fail,
-  );
+  const clip = LANGUAGES.find(({ intro }) => intro === text)?.clip;
+  if (!context) setTimeout(fail);
+  else
+    context
+      .resume()
+      .then(
+        () => over || (clip ? playClip(clip).catch(useEngine) : useEngine()),
+      )
+      .catch(fail);
   return stop;
 }

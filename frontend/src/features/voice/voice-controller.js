@@ -1,21 +1,18 @@
 /**
  * Coordinate browser speech recognition, capture pauses and spoken assistant replies
- * in the chosen language. Replies are read in AdvDesk's own voice (own-voice.js), or by
- * the browser (speakers.js) while that is not ready.
+ * in the chosen language. Replies are read only in AdvDesk's own voice
+ * (own-voice.js), never in the browser's.
  * Interim speech stays provisional; completed text enters the normal workspace turn flow.
  * Stop/restart guards prevent late recognition events from sending stale or duplicate input.
  */
 import { languageOf } from "./languages.js";
 import {
   allowSound,
-  canReadAloud,
   loadKeptVoice,
   loadOwnVoice,
   onOwnVoice,
-  loadVoiceFor,
   speakWithOwnVoice,
 } from "./own-voice.js";
-import { canUseBrowserVoice, speakWithBrowser } from "./speakers.js";
 
 // Browser resources live outside render state; every callback checks session ownership.
 export function createVoiceController({ get, update, add, respond }) {
@@ -29,7 +26,11 @@ export function createVoiceController({ get, update, add, respond }) {
     generation = 0,
     stopSound = null;
   const mode = (voiceMode, status) =>
-    update({ voiceMode, ...(status ? { status } : {}) });
+    update({
+      voiceMode,
+      voiceWaiting: false,
+      ...(status ? { status } : {}),
+    });
   function silence() {
     generation++;
     stopSound?.();
@@ -62,7 +63,6 @@ export function createVoiceController({ get, update, add, respond }) {
   function speak(text) {
     silence();
     const current = generation;
-    const { language } = get().preferences;
     const mine = () => current === generation;
     const done = () => {
       if (!mine() || get().voiceMode !== "speaking") return;
@@ -76,35 +76,22 @@ export function createVoiceController({ get, update, add, respond }) {
       if (active) start();
       else mode("paused", status);
     };
-    if (canReadAloud(text)) {
-      mode("speaking", "AdvDesk is speaking");
-      stopSound = speakWithOwnVoice(text, {
-        done,
-        failed(heard) {
-          if (heard) unavailable("The voice stopped · Read the rest below");
-          else if (mine()) readWithBrowser();
-        },
-      });
-    } else {
-      if (get().preferences.voice) loadVoiceFor(text);
-      readWithBrowser();
-    }
-    function readWithBrowser() {
-      if (!canUseBrowserVoice())
-        return unavailable(
-          "Read the reply · Speech is unavailable in this browser",
-        );
-      mode("speaking", "AdvDesk is speaking");
-      // Hindi script needs a Hindi voice whatever was chosen.
-      const lang = /[\u0900-\u097f]/.test(text)
-        ? "hi-IN"
-        : languageOf(language).recognition;
-      stopSound = speakWithBrowser(text, lang, {
-        done,
-        failed: () =>
-          unavailable("Speech unavailable · You can read the reply"),
-      });
-    }
+    mode("speaking", "AdvDesk is speaking");
+    stopSound = speakWithOwnVoice(text, {
+      waiting: () =>
+        update({
+          voiceWaiting: true,
+          status: "Voice is getting ready · Read below or tap to talk",
+        }),
+      started: () => mode("speaking", "AdvDesk is speaking"),
+      done,
+      failed: (heard) =>
+        unavailable(
+          heard
+            ? "The voice stopped · Read the rest below"
+            : "The voice is not available · Read the reply below",
+        ),
+    });
   }
   function start() {
     update({ page: "conversation" });
@@ -201,22 +188,24 @@ export function createVoiceController({ get, update, add, respond }) {
       mode("paused", "Could not start voice input. You can type instead.");
     }
   }
-  /** From a tap: allow sound, and get AdvDesk's own voice ready if replies are spoken. */
-  function prepare() {
+  /**
+   * From a tap: allow sound, and get AdvDesk's own voice ready if replies are spoken.
+   * The language is chosen in the consent box, so nothing is downloaded before that
+   * unless a message is sent.
+   */
+  function prepare(download = get().voiceConsent) {
     if (!get().preferences.voice) return;
     allowSound();
-    loadOwnVoice(get().preferences.language);
+    if (download) loadOwnVoice(get().preferences.language);
   }
   onOwnVoice(({ state, percent }) =>
     update({ ownVoice: state, ownVoicePercent: percent ?? 0 }),
   );
   if (get().preferences.voice) loadKeptVoice(get().preferences.language);
   return {
+    prepare,
     stop,
-    speak(text) {
-      prepare();
-      speak(text);
-    },
+    speak,
     finishResponse,
     toggle() {
       prepare();
@@ -235,8 +224,8 @@ export function createVoiceController({ get, update, add, respond }) {
       } else start();
     },
     allow() {
-      prepare();
       update({ voiceConsent: true, dialog: null });
+      prepare();
       try {
         localStorage.setItem("advdesk-voice-consent", "true");
       } catch {
@@ -246,7 +235,7 @@ export function createVoiceController({ get, update, add, respond }) {
       speak(languageOf(get().preferences.language).intro);
     },
     beginResponse() {
-      prepare();
+      prepare(true);
       clearTimeout(turnTimer);
       clearTimeout(restart);
       pendingVoiceTurn = false;
@@ -257,7 +246,7 @@ export function createVoiceController({ get, update, add, respond }) {
     },
     preferenceChanged(key) {
       if (key === "language") {
-        if (get().preferences.voice) loadKeptVoice(get().preferences.language);
+        prepare();
         if (!listening) return;
         // Listen again in the new language; words already captured are still sent.
         pauseCapture();

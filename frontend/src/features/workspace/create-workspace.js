@@ -29,6 +29,9 @@ export function createWorkspace() {
   // The advocate pages link back to "#matter".
   const toMatter = location.hash === "#matter";
   if (toMatter) history.replaceState(null, "", location.pathname);
+  const preferences = readLocal("advdesk-preferences", {});
+  // Hinglish was briefly a choice of its own; Hindi now covers it.
+  if (preferences.language === "hinglish") preferences.language = "hindi";
   let state = {
     ...restored,
     page: !saved?.turns?.length
@@ -40,7 +43,7 @@ export function createWorkspace() {
       voice: true,
       motion: matchMedia("(prefers-reduced-motion: reduce)").matches,
       language: defaultLanguage(),
-      ...readLocal("advdesk-preferences", {}),
+      ...preferences,
     },
     status: "Tap the orb to speak or type below",
     voiceMode: "ready",
@@ -52,6 +55,7 @@ export function createWorkspace() {
     // AdvDesk's own voice: off, loading, ready or unavailable.
     ownVoice: "off",
     ownVoicePercent: 0,
+    voiceWaiting: false,
     uploading: false,
     sendAnswer: false,
     dialog: null,
@@ -411,6 +415,7 @@ export function createWorkspace() {
     // Delete the previous conversation from the server: nothing else can reach it.
     confirmNewConversation() {
       stop();
+      voice.prepare();
       cancel();
       cancelMatter();
       const previous = state.sessionId;

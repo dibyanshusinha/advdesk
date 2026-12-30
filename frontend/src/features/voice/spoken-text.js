@@ -48,6 +48,60 @@ const AMOUNT = new RegExp(
   "gi",
 );
 
+// The Hindi model cannot read English letters. Replies are asked to avoid them, so these
+// cover the words most likely to slip through; capitals are said letter by letter.
+const LETTERS =
+  "ए बी सी डी ई एफ़ जी एच आई जे के एल एम एन ओ पी क्यू आर एस टी यू वी डब्ल्यू एक्स वाई ज़ेड".split(
+    " ",
+  );
+const ENGLISH = {
+  account: "अकाउंट",
+  advocate: "एडवोकेट",
+  agreement: "एग्रीमेंट",
+  app: "ऐप",
+  bail: "बेल",
+  bank: "बैंक",
+  bill: "बिल",
+  bond: "बॉन्ड",
+  call: "कॉल",
+  case: "केस",
+  complaint: "कंप्लेंट",
+  copy: "कॉपी",
+  court: "कोर्ट",
+  date: "डेट",
+  delivery: "डिलीवरी",
+  document: "डॉक्यूमेंट",
+  documents: "डॉक्यूमेंट्स",
+  hospital: "हॉस्पिटल",
+  lawyer: "लॉयर",
+  message: "मैसेज",
+  messages: "मैसेज",
+  notice: "नोटिस",
+  number: "नंबर",
+  online: "ऑनलाइन",
+  payment: "पेमेंट",
+  phone: "फ़ोन",
+  photo: "फ़ोटो",
+  police: "पुलिस",
+  receipt: "रसीद",
+  record: "रिकॉर्ड",
+  refund: "रिफ़ंड",
+  report: "रिपोर्ट",
+  section: "सेक्शन",
+  settlement: "सेटलमेंट",
+  sign: "साइन",
+  statement: "स्टेटमेंट",
+  station: "स्टेशन",
+  tension: "टेंशन",
+  video: "वीडियो",
+  whatsapp: "व्हाट्सऐप",
+};
+const inHindiScript = (word) =>
+  ENGLISH[word.toLowerCase()] ||
+  (/^[A-Z]{1,5}$/.test(word)
+    ? [...word].map((letter) => LETTERS[letter.charCodeAt(0) - 65]).join(" ")
+    : word);
+
 export function spokenText(text) {
   const hindi = /[\u0900-\u097f]/.test(text);
   const rupees = hindi ? "रुपये" : "rupees";
@@ -59,5 +113,6 @@ export function spokenText(text) {
     ? plain
         .replaceAll("%", " प्रतिशत")
         .replace(new RegExp(FIGURE, "g"), hindiFigure)
+        .replace(/[a-z]+/gi, inHindiScript)
     : plain;
 }

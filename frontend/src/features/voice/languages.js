@@ -1,23 +1,20 @@
 /** Languages for speaking, listening and replies; names match the backend's language.js. */
+// `clip` is the intro in AdvDesk's own voice: record it again if either changes.
 export const LANGUAGES = [
   {
     id: "english",
     label: "English",
     recognition: "en-IN",
+    clip: "greeting-english.wav",
     intro: "Hi, I'm here to help. What happened?",
   },
   {
     id: "hindi",
     label: "हिन्दी",
+    // Also understands the English words people mix in.
     recognition: "hi-IN",
+    clip: "greeting-hindi.wav",
     intro: "नमस्ते, मैं आपकी मदद के लिए यहाँ हूँ। क्या हुआ, बताइए।",
-  },
-  {
-    id: "hinglish",
-    label: "Hinglish",
-    // Hindi recognition also understands the English words people mix in.
-    recognition: "hi-IN",
-    intro: "Namaste, main aapki help ke liye yahan hoon. Kya hua, bataiye.",
   },
 ];
 export const languageOf = (id) =>
