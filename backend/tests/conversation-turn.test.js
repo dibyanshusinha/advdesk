@@ -295,3 +295,15 @@ test("the prompt prepares a defence instead of lecturing, within honest limits",
   assert.match(prompt, /section 25\(1B\)\(a\)/);
   assert.match(prompt, /section 482/);
 });
+
+test("the prompt uses the law for the client and avoids creating new exposure", () => {
+  const prompt = readFileSync(
+    new URL("../features/conversation/reply-prompt.md", import.meta.url),
+    "utf8",
+  );
+  assert.match(prompt, /## Use the law for them/);
+  assert.match(prompt, /never with a new problem of your making/);
+  assert.match(prompt, /Law for them:/);
+  assert.match(prompt, /Never invent a defence/);
+  assert.match(prompt, /does not by itself protect against prosecution/);
+});
