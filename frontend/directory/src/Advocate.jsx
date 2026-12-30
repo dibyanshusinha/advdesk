@@ -3,11 +3,9 @@
  * the advocate declared and we checked. The Bar Council's rules leave no room for
  * ratings, reviews, fees or praise.
  */
-import { useState } from "react";
 import { Icon, PIN, PracticeIcon, TICK } from "./practices.jsx";
 
-export function AdvocateCard({ advocate: a, practice, open }) {
-  const [contact, setContact] = useState(false);
+export function AdvocateCard({ advocate: a, practice, open, actions }) {
   // The kind of case searched for comes first.
   const areas = [practice, ...a.practices.filter((name) => name !== practice)];
   return (
@@ -28,24 +26,18 @@ export function AdvocateCard({ advocate: a, practice, open }) {
       </div>
       <div className="act">
         <Checks />
-        {contact ? (
-          <ContactLinks advocate={a} />
-        ) : (
-          <button className="primary" onClick={() => setContact(true)}>
-            Contact
-          </button>
-        )}
+        <RequestButton advocate={a} actions={actions} />
         <button onClick={open}>View profile</button>
       </div>
     </article>
   );
 }
 
-export function AdvocateProfile({ advocate: a, back }) {
+export function AdvocateProfile({ advocate: a, actions, back }) {
   return (
     <>
       <button className="back" onClick={back}>
-        ← Back to results
+        ← Back to advocates
       </button>
       <article className="profile">
         <div className="card advocate">
@@ -58,6 +50,7 @@ export function AdvocateProfile({ advocate: a, back }) {
           </div>
           <div className="act">
             <Checks />
+            <RequestButton advocate={a} actions={actions} />
           </div>
         </div>
         <div className="columns">
@@ -91,17 +84,18 @@ export function AdvocateProfile({ advocate: a, back }) {
           </div>
           <div>
             <section className="card">
-              <h2>Contact</h2>
-              <ContactLinks advocate={a} />
-              <p className="note">{a.address}</p>
-            </section>
-            <section className="card">
-              <h2>Before you call</h2>
-              <ul className="tips">
-                <li>Keep your papers and dates in front of you.</li>
-                <li>Ask what the first meeting costs, and the likely total.</li>
-                <li>Ask who will appear in court for you.</li>
-              </ul>
+              <h2>How it works</h2>
+              <ol className="tips">
+                <li>Send a request with a short note about your case.</li>
+                <li>The advocate accepts or declines within 24 hours.</li>
+                <li>
+                  Choose one who accepted. Then you see each other&apos;s
+                  contact details.
+                </li>
+              </ol>
+              <p className="note">
+                Ask about the fees before you agree to anything.
+              </p>
             </section>
           </div>
         </div>
@@ -126,6 +120,43 @@ function Avatar({ name }) {
     <div className="avatar" aria-hidden="true">
       {initials.toUpperCase()}
     </div>
+  );
+}
+
+/** Who a request went to, in short. */
+export const AdvocateFacts = ({ advocate: a }) => (
+  <div className="facts">
+    <Avatar name={a.name} />
+    <div>
+      <h2>{a.name}</h2>
+      <p>{experience(a)}</p>
+      <p className="note">
+        {a.qualifications}. Enrolment {a.enrolmentNumber}, State Bar Council of{" "}
+        {a.council}.
+      </p>
+    </div>
+  </div>
+);
+
+const REQUESTED = {
+  accepted: "Can take your case",
+  chosen: "You chose them",
+  declined: "Cannot take it",
+  expired: "Did not answer",
+};
+function RequestButton({ advocate, actions }) {
+  // Only the administrator's search has contact details.
+  if (actions.contact) return <ContactLinks contact={advocate.contact} />;
+  const { requestOf, ask, busy } = actions;
+  const status = requestOf(advocate);
+  return (
+    <button
+      className="primary"
+      disabled={busy || !!status}
+      onClick={() => ask(advocate)}
+    >
+      {status ? REQUESTED[status] || "Requested" : "Send request"}
+    </button>
   );
 }
 
@@ -156,14 +187,13 @@ function Checks() {
   );
 }
 
-function ContactLinks({ advocate: { phone, email } }) {
-  return (
-    <div className="contact">
-      <a href={`tel:${phone.replace(/[^\d+]/g, "")}`}>{phone}</a>
-      <a href={`mailto:${email}`}>{email}</a>
-    </div>
-  );
-}
+export const ContactLinks = ({ contact: { phone, email, address } }) => (
+  <div className="contact">
+    <a href={`tel:${phone.replace(/[^\d+]/g, "")}`}>{phone}</a>
+    <a href={`mailto:${email}`}>{email}</a>
+    <p className="note">{address}</p>
+  </div>
+);
 
 const day = (date) =>
   new Date(date).toLocaleDateString("en-IN", {

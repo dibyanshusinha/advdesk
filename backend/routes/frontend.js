@@ -10,13 +10,16 @@ import { readFile } from "node:fs/promises";
 const frontendRoot = fileURLToPath(new URL("../../frontend/", import.meta.url));
 const CONVERSATION_SITE = {
   config: `${frontendRoot}vite.config.js`,
-  html: `${frontendRoot}index.html`,
+  pages: { "/": `${frontendRoot}index.html` },
   output: `${frontendRoot}dist/`,
   hotReloadPort: 24678,
 };
 export const DIRECTORY_SITE = {
   config: `${frontendRoot}directory/vite.config.js`,
-  html: `${frontendRoot}directory/index.html`,
+  pages: {
+    "/": `${frontendRoot}directory/index.html`,
+    "/admin/": `${frontendRoot}directory/admin/index.html`,
+  },
   output: `${frontendRoot}dist-directory/`,
   hotReloadPort: 24679,
 };
@@ -41,15 +44,16 @@ export async function mountFrontend(app, site = CONVERSATION_SITE) {
       appType: "custom",
     });
     app.use(vite.middlewares);
-    app.get("/", async (_req, res, next) => {
-      try {
-        const source = await readFile(site.html, "utf8");
-        res.type("html").send(await vite.transformIndexHtml("/", source));
-      } catch (error) {
-        vite.ssrFixStacktrace(error);
-        next(error);
-      }
-    });
+    for (const [path, html] of Object.entries(site.pages))
+      app.get(path, async (_req, res, next) => {
+        try {
+          const source = await readFile(html, "utf8");
+          res.type("html").send(await vite.transformIndexHtml(path, source));
+        } catch (error) {
+          vite.ssrFixStacktrace(error);
+          next(error);
+        }
+      });
     app.locals.closeFrontend = () => vite.close();
     return;
   }

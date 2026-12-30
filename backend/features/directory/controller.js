@@ -1,11 +1,14 @@
 /**
- * HTTP API of the advocate directory: sign-in, an advocate's own profile, the
- * administrator's review, and the client's search. A search receives only a kind of
- * case and a city; client conversations and matters never reach this server.
+ * HTTP API of the advocate directory: sign-in, an advocate's own account, the
+ * administrator's side, and the list a client sees once their matter is ready. The list
+ * needs only a kind of case and a city; client-case.js has the requests to advocates.
+ * Client conversations and matters never reach this server.
  */
 import { randomBytes } from "node:crypto";
 import express from "express";
 import { z } from "zod";
+import { MAX_NOTE, createClientCase, recordId } from "./client-case.js";
+import { parse } from "./parse.js";
 import { createSignIn } from "./sign-in.js";
 import { createRateLimit } from "./rate-limit.js";
 import { shuffled, suggest, whoFits } from "./matching.js";
@@ -15,6 +18,7 @@ import {
   MAX_CITIES,
   MAX_PRACTICES,
   PRACTICES,
+  contactDetails,
   enrolmentKey,
   needsReview,
   profileSchema,
@@ -33,12 +37,14 @@ const email = z
   .trim()
   .toLowerCase()
   .pipe(z.email("Enter your email address in full.").max(254));
-const signUpSchema = z.strictObject({
-  email,
-  password: z
-    .string()
-    .min(10, "Choose a password with at least 10 characters.")
-    .max(200),
+const newPassword = z
+  .string()
+  .min(10, "Choose a password with at least 10 characters.")
+  .max(200);
+const signUpSchema = z.strictObject({ email, password: newPassword });
+const passwordSchema = z.strictObject({
+  current: z.string().max(200),
+  password: newPassword,
 });
 const signInSchema = z.strictObject({ email, password: z.string().max(200) });
 const adminSchema = z.strictObject({ key: z.string().min(1).max(200) });
@@ -117,10 +123,19 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
     };
   };
 
+  const card = ({ id, profile, verifiedAt }) => ({
+    id,
+    ...publicProfile(profile),
+    years: yearsSince(profile.enrolmentDate, now()),
+    checkedOn: verifiedAt && new Date(verifiedAt).toISOString().slice(0, 10),
+  });
+
   router.use((_req, res, next) => {
     res.set("Cache-Control", "no-store");
     next();
   });
+
+  router.param("id", recordId);
 
   router.get("/options", (_req, res) =>
     res.json({
@@ -130,6 +145,7 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
       maxPractices: MAX_PRACTICES,
       maxCities: MAX_CITIES,
       years: YEARS,
+      maxNote: MAX_NOTE,
     }),
   );
 
@@ -191,15 +207,46 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
       return res.status(404).json({ error: "Fill in your profile first." });
     res.json(await mine(req.account));
   });
+  router.put("/me/password", advocate, async (req, res) => {
+    const body = parse(passwordSchema, req, res);
+    if (!body) return;
+    if (!signInsPerEmail(req.account.email)) return tooMany(res);
+    if (!(await sessions.changePassword(req, req.account.id, body)))
+      return res.status(400).json({
+        error: "Your current password is not right.",
+        field: "current",
+      });
+    res.json({});
+  });
+  router.get("/me/requests", advocate, async (req, res) =>
+    res.json({
+      requests: await store.cases.forAdvocate(req.account.id, now()),
+    }),
+  );
+  router.post("/me/requests/:id/answer", advocate, async (req, res) => {
+    const body = parse(z.strictObject({ accept: z.boolean() }), req, res);
+    if (!body) return;
+    const { id } = req.account;
+    if (!(await store.cases.answer(id, req.recordId, body.accept, now())))
+      return res
+        .status(409)
+        .json({ error: "This request can no longer be answered." });
+    res.json({ requests: await store.cases.forAdvocate(id, now()) });
+  });
   router.delete("/me", advocate, async (req, res) => {
     await store.deleteAccount(req.account.id);
     res.json({});
   });
 
+  router.use(
+    "/case",
+    createClientCase(store, { now, clientOf, caseSchema, card }),
+  );
   router.post("/search", async (req, res) => {
     const body = parse(searchSchema, req, res);
     if (!body) return;
     if (!searches(clientOf(req))) return tooMany(res);
+    const forAdmin = !!(await sessions.session(req))?.admin;
     const available = await store.available(body.practice, now());
     const fitting = whoFits(
       available.filter(
@@ -217,39 +264,36 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
         start: 0,
         suggested: suggested.map(({ id }) => id),
       };
-      await store.markSuggested(cursor.suggested, now());
+      if (!forAdmin) await store.markSuggested(cursor.suggested, now());
     }
     const others = shuffled(
       fitting.filter(({ id }) => !cursor.suggested.includes(id)),
       cursor.seed,
     );
     const end = cursor.start + PAGE;
-    const card = ({ profile, city, km, verifiedAt }) => ({
-      ...publicProfile(profile),
-      years: yearsSince(profile.enrolmentDate, now()),
+    const nearCard = ({ city, km, ...advocate }) => ({
+      ...card(advocate),
       near: { city, km },
-      checkedOn: new Date(verifiedAt).toISOString().slice(0, 10),
+      ...(forAdmin && { contact: contactDetails(advocate.profile) }),
     });
     res.json({
       total: fitting.length,
-      suggested: suggested.map(card),
-      others: others.slice(cursor.start, end).map(card),
+      suggested: suggested.map(nearCard),
+      others: others.slice(cursor.start, end).map(nearCard),
       next: end < others.length ? writeCursor({ ...cursor, start: end }) : null,
     });
   });
 
-  router.param("id", (req, res, next, value) => {
-    req.profileId = Number(value);
-    if (/^[1-9]\d{0,8}$/.test(value)) return next();
-    res.status(404).json({ error: "Not found." });
-  });
+  router.get("/admin/requests", admin, async (_req, res) =>
+    res.json({ requests: await store.cases.latest(now()) }),
+  );
   router.get("/admin/profiles", admin, async (_req, res) =>
     res.json({ profiles: await store.profiles() }),
   );
   router.post("/admin/profiles/:id/review", admin, async (req, res) => {
     const body = parse(reviewSchema, req, res);
     if (!body) return;
-    const outcome = await store.review(req.profileId, { ...body, now: now() });
+    const outcome = await store.review(req.recordId, { ...body, now: now() });
     if (outcome === "changed")
       return res.status(409).json({
         error:
@@ -286,7 +330,7 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
   router.put("/admin/profiles/:id/boost", admin, async (req, res) => {
     const body = parse(boostSchema, req, res);
     if (!body) return;
-    const boosted = await store.boost(req.profileId, {
+    const boosted = await store.boost(req.recordId, {
       until: body.days && now() + body.days * DAY,
       note: body.note,
       now: now(),
@@ -312,13 +356,4 @@ function readCursor(text, context) {
     context.addIssue("Search again to see more advocates.");
     return z.NEVER;
   }
-}
-
-function parse(schema, req, res) {
-  const result = schema.safeParse(req.body);
-  if (result.success) return result.data;
-  const [issue] = result.error.issues;
-  res
-    .status(400)
-    .json({ error: issue.message, field: issue.path.at(-1)?.toString() });
 }

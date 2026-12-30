@@ -52,9 +52,17 @@ Type or speak, edit a statement, retry a failed reply, or resume the active chat
 
 **Prepare matter for your advocate**, under the message box, writes the whole conversation up as a brief: summary, what is urgent, people, events, evidence, points for the advocate and what is still to confirm. Check and correct it, then share it, copy it, or save it as a PDF with the shared photos. It includes facts that hurt your case as well as those that help, so send it only to your advocate. The brief stays in the browser tab and is removed when you start a new conversation. Its rules are in [`matter-prompt.md`](backend/features/conversation/matter-prompt.md).
 
+**Choose an advocate**, under the finished brief, opens the advocate directory with the kind of case, the city and one neutral line you can change. Nothing else from the matter goes there.
+
 ## Advocate directory
 
-A separate site where advocates sign up, you verify them, and clients find verified advocates nearby. Run it with `npm run dev:directory` and open <http://127.0.0.1:3003>. Setup, free hosting and its rules are in [the directory guide](docs/architecture/advocate-directory.md).
+A separate site with its own server and database. `npm run dev` starts it next to the conversation app. It has three sides:
+
+- **Clients** reach it only from a prepared matter. They see the advocates who fit, send requests, and choose one who accepts; only then are contact details exchanged.
+- **Advocates** sign up and answer requests at <http://127.0.0.1:3003>.
+- **You** approve advocates, set boosts, follow requests and search everyone at <http://127.0.0.1:3003/admin/>, with an admin key.
+
+ Setup, free hosting and its rules are in [the directory guide](docs/architecture/advocate-directory.md).
 
 ## Code map
 
@@ -78,7 +86,7 @@ npm run lint      # ESLint for all code plus a Prettier check
 npm test
 npm run test:e2e
 npm run test:e2e:dev
-npm run test:e2e:directory # Advocate signup, review and search
+npm run test:e2e:directory # Advocate signup, approval and requests
 npm run test:e2e:pages # The GitHub Pages build, with mocked model replies
 npm run check:llm # Optional live model call with fictional text
 npm run check:llm -- --replay # Print replies to a fictional interview, turn by turn

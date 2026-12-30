@@ -1,8 +1,9 @@
-/** Browser regression for the advocate directory: sign up, verify, be found, step back. */
+/** Browser regression for the advocate directory: sign up, approve, list for a matter, request, choose. */
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
 import { openLocal } from "../../db/directory-database.js";
 import { createDirectoryApp } from "../../backend/directory-app.js";
+import { advocateLink } from "../src/shared/advocate-link.js";
 
 const ADMIN_KEY = "a-long-test-admin-key";
 const app = await createDirectoryApp({
@@ -40,7 +41,7 @@ try {
   };
 
   const advocate = await open();
-  await advocate.goto(`${home}#advocate`);
+  await advocate.goto(`${home}`);
   await advocate.getByLabel("Your email").fill("asha@example.test");
   await advocate.getByLabel("Password").fill("correct horse battery");
   await advocate.getByRole("button", { name: "Create account" }).click();
@@ -64,66 +65,104 @@ try {
   await advocate.getByRole("button", { name: "Submit" }).click();
   await advocate.locator("#status[data-status=pending]").waitFor();
 
+  // Without a matter there is no list to browse, only the way back to the interview.
   const client = await open();
-  // The link the interview app can use later: both choices are already filled in.
-  await client.goto(
-    `${home}#?${new URLSearchParams({ practice: "Criminal defence", place: "Khunti, Jharkhand" })}`,
-  );
-  const search = () => client.getByRole("button", { name: "Search" }).click();
-  await search();
+  await client.goto(`${home}#case`);
+  await client.getByRole("heading", { name: "Start with your case" }).waitFor();
+  const fromMatter = (place) =>
+    advocateLink(
+      home,
+      `ADVOCATE NEEDED\nPractice: Criminal defence\nCity: ${place}\nState: Jharkhand\nRequest: Help is needed with a police case.\n`,
+    );
+  await client.goto(fromMatter("Khunti"));
   await client.getByText("No verified advocate").waitFor();
+  assert.equal(new URL(client.url()).hash, "#case");
 
-  const reviewer = await open();
-  await reviewer.goto(`${home}#review`);
-  await reviewer.getByLabel("Admin key").fill(ADMIN_KEY);
-  await reviewer.getByRole("button", { name: "Sign in" }).click();
-  await reviewer.getByText("Waiting for you (1)").waitFor();
-  await reviewer.getByLabel(/How you checked/).fill("Matched the roll");
-  await shoot(reviewer, "2-review");
-  await reviewer.getByRole("button", { name: "Verify" }).click();
-  await reviewer.getByText("Verified (1)").waitFor();
-  await reviewer.getByLabel("Why, for your record").fill("New to the city");
-  await reviewer.getByRole("button", { name: "Boost" }).click();
-  await reviewer.getByText(/Boosted until/).waitFor();
-  const scores = reviewer.locator("#scores");
-  await scores.getByLabel("City").fill("Ranchi, Jharkhand");
-  await scores.getByLabel("Kind of case").selectOption("Criminal defence");
-  await scores.getByRole("button", { name: "Show scores" }).click();
+  const admin = await open({ width: 1200, height: 800 });
+  await admin.goto(`${home}admin/`);
+  await admin.getByLabel("Admin key").fill(ADMIN_KEY);
+  await shoot(admin, "2-admin-sign-in");
+  await admin.getByRole("button", { name: "Sign in" }).click();
+  const tab = (name) => admin.getByRole("button", { name }).click();
+  await admin.getByRole("button", { name: "New sign-ups (1)" }).waitFor();
+  await admin.getByLabel(/How you checked/).fill("Matched the roll");
+  await shoot(admin, "3-admin-signups");
+  await admin.getByRole("button", { name: "Approve" }).click();
+  await admin.getByText("Nobody is waiting for approval.").waitFor();
+  await tab("Advocates");
+  await admin.getByLabel("Why, for your record").fill("New to the city");
+  await admin.getByRole("button", { name: "Boost" }).click();
+  await admin.getByText(/Boosted until/).waitFor();
+  await tab("Who is shown first");
+  await admin.getByLabel("City").fill("Ranchi, Jharkhand");
+  await admin.getByLabel("Kind of case").selectOption("Criminal defence");
+  await admin.getByRole("button", { name: "Show scores" }).click();
   // 30 for distance, 25 for the boost and 15 for two practice areas.
-  await scores.getByRole("cell", { name: "70", exact: true }).waitFor();
-  await shoot(reviewer, "2b-boost");
+  await admin.getByRole("cell", { name: "70", exact: true }).waitFor();
+  await tab("Find an advocate");
+  await admin.getByLabel("City").fill("Ranchi, Jharkhand");
+  await shoot(admin, "4-admin-find");
+  await admin.getByRole("button", { name: /Road accident/ }).click();
+  await admin.getByRole("link", { name: "+91 98765 43210" }).waitFor();
+  await shoot(admin, "5-admin-found");
 
-  await search();
+  // A city the matter did not name clearly is asked for.
+  await client.goto(fromMatter("Somewhere"));
+  await client.getByRole("heading", { name: "Check two things" }).waitFor();
+  await client.getByLabel("City").fill("Khunti, Jharkhand");
+  await client.getByRole("button", { name: "Show advocates" }).click();
   await client.getByRole("heading", { name: "Asha Example" }).waitFor();
   await client.getByText(/\d+ km away/).waitFor();
-  await client.getByRole("button", { name: "Contact" }).click();
-  await client.getByRole("link", { name: "+91 98765 43210" }).waitFor();
-  await shoot(client, "3-search");
-  // The browser's Back closes a profile and keeps the results.
+  assert.equal(await client.getByText("98765").count(), 0);
+  await shoot(client, "6-list");
+  // The browser's Back closes a profile and keeps the list.
   await client.getByRole("button", { name: "View profile" }).click();
   await client.getByText("JH/123/2009").waitFor();
-  await shoot(client, "4-profile");
+  await shoot(client, "7-profile");
   await client.goBack();
-  await client.getByRole("button", { name: "View profile" }).waitFor();
-  await client.getByLabel("Years since enrolment").selectOption("15");
-  await client.getByRole("heading", { name: "1 advocate" }).waitFor();
-
-  const wide = await open({ width: 1200, height: 800 });
-  await wide.goto(home);
-  await wide.getByLabel("City").fill("Ranchi, Jharkhand");
-  await shoot(wide, "5-home-wide");
-  // Picking a problem searches straight away once the city is known.
-  await wide.getByRole("button", { name: /Road accident/ }).click();
-  await wide.getByRole("heading", { name: "Asha Example" }).waitFor();
-  await shoot(wide, "6-search-wide");
+  await client.getByRole("button", { name: "Send request" }).click();
+  assert.equal(
+    await client.getByLabel("What the advocate sees first").inputValue(),
+    "Help is needed with a police case.",
+  );
+  await client.getByLabel(/^Your name/).fill("Client Example");
+  await client.getByLabel("Your phone number").fill("98000 11111");
+  await client.getByLabel(/I agree/).check();
+  await shoot(client, "8-request");
+  await client.getByRole("button", { name: "Send request" }).click();
+  await client.getByText("Waiting for an answer until").waitFor();
 
   await advocate.reload();
-  await advocate.locator("#status[data-status=verified]").waitFor();
+  await advocate.getByText("Help is needed with a police case.").waitFor();
+  assert.equal(await advocate.getByText("Client Example").count(), 0);
+  await shoot(advocate, "9-advocate-requests");
+  await advocate.getByRole("button", { name: "Accept" }).click();
+  await advocate.getByText("You accepted.").waitFor();
+  await client.reload();
+  await client.getByRole("button", { name: /My requests/ }).click();
+  await client.getByRole("button", { name: "Choose this advocate" }).waitFor();
+  await shoot(client, "10-accepted");
+  await client.getByRole("button", { name: "Choose this advocate" }).click();
+  await client.getByRole("link", { name: "+91 98765 43210" }).waitFor();
+  await shoot(client, "11-chosen");
+  await advocate.reload();
+  await advocate.getByText("Client Example").waitFor();
+  await tab("Requests");
+  await admin.getByText("Chosen by the client").waitFor();
+  await shoot(admin, "12-admin-requests");
+
+  await client.getByText("End this case").click();
+  await client.getByRole("button", { name: "End and delete" }).click();
+  await client.getByRole("button", { name: "Send request" }).waitFor();
+  await advocate.getByRole("button", { name: "Settings" }).click();
+  await shoot(advocate, "13-settings");
   await advocate.getByLabel("I am taking new cases").click();
   await advocate.waitForFunction(
-    () => !document.querySelector("#status input").checked,
+    () => !document.querySelector("#settings input").checked,
   );
-  await search();
+  await client.reload();
+  await client.getByLabel("City").fill("Ranchi, Jharkhand");
+  await client.getByRole("button", { name: "Show advocates" }).click();
   await client.getByText("No verified advocate").waitFor();
 
   await advocate.getByText("Delete my account").click();
@@ -131,7 +170,7 @@ try {
   await advocate.getByLabel("Your email").waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "Advocate directory browser checks passed: signup, verification, search, not taking cases, deletion and phone layout.",
+    "Advocate directory browser checks passed: signup, approval, a matter's list, requests, choosing, admin search, settings, deletion and phone layout.",
   );
 } finally {
   await browser?.close();

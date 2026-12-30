@@ -1,24 +1,21 @@
 /**
- * The client's search. It sends only a kind of case and a city. The address may carry
- * both, as "#?practice=…&place=…", so the interview app can link here later; what
- * follows "#" is never sent to a server.
+ * Search every verified advocate without a matter. Only the administrator can open this;
+ * clients get the same results from AdvocateList.jsx once their matter is ready. Looking
+ * here does not use up anyone's turn to be shown first.
  */
 import { useEffect, useRef, useState } from "react";
-import { api } from "./api.js";
-import { AdvocateCard, AdvocateProfile } from "./Advocate.jsx";
+import { admin } from "./api.js";
+import { AdvocateProfile } from "./Advocate.jsx";
+import { PlaceList, Results } from "./AdvocateList.jsx";
 import { ErrorText } from "./ErrorText.jsx";
 import { PracticeIcon, problem } from "./practices.jsx";
 import { useAction } from "./use-action.js";
 
 export function FindPage({ options }) {
-  const [search, setSearch] = useState(() => {
-    const given = new URLSearchParams(location.hash.split("?")[1]);
-    const practice = given.get("practice");
-    return {
-      practice: options.practices.includes(practice) ? practice : "",
-      place: given.get("place") || "",
-      minYears: 0,
-    };
+  const [search, setSearch] = useState({
+    practice: "",
+    place: "",
+    minYears: 0,
   });
   // The last answer, with the search it answers.
   const [found, setFound] = useState();
@@ -43,11 +40,14 @@ export function FindPage({ options }) {
     const next = { ...search, ...changes };
     setSearch(next);
     return run(async () =>
-      setFound({ ...(await api("/search", { body: next })), search: next }),
+      setFound({
+        ...(await admin.api("/search", { body: next })),
+        search: next,
+      }),
     )();
   };
   const more = run(async () => {
-    const { others, next } = await api("/search", {
+    const { others, next } = await admin.api("/search", {
       body: { ...found.search, cursor: found.next },
     });
     setFound({ ...found, others: [...found.others, ...others], next });
@@ -58,8 +58,15 @@ export function FindPage({ options }) {
     placeField.current.focus();
   };
 
+  const actions = { contact: true };
   if (profile)
-    return <AdvocateProfile advocate={profile} back={() => history.back()} />;
+    return (
+      <AdvocateProfile
+        advocate={profile}
+        actions={actions}
+        back={() => history.back()}
+      />
+    );
   return (
     <>
       {!found && (
@@ -117,21 +124,12 @@ export function FindPage({ options }) {
             busy={busy}
             years={options.years}
             openProfile={openProfile}
+            actions={actions}
           />
         )}
       </div>
       {!found && <Problems options={options} pick={pick} chosen={search} />}
     </>
-  );
-}
-
-export function PlaceList({ options }) {
-  return (
-    <datalist id="places">
-      {options.places.map((name) => (
-        <option key={name} value={name} />
-      ))}
-    </datalist>
   );
 }
 
@@ -168,76 +166,6 @@ function Problems({ options, pick, chosen }) {
           We only use your city and kind of case to search.
         </li>
       </ul>
-    </>
-  );
-}
-
-function Results({ found, find, more, busy, years, openProfile }) {
-  const { total, suggested, others, next, search } = found;
-  const cards = (advocates) =>
-    advocates.map((advocate) => (
-      <AdvocateCard
-        key={`${advocate.council}:${advocate.enrolmentNumber}`}
-        advocate={advocate}
-        practice={search.practice}
-        open={() => openProfile(advocate)}
-      />
-    ));
-  return (
-    <>
-      <div className="results-head">
-        <div>
-          <h1>
-            {total} {total === 1 ? "advocate" : "advocates"}
-          </h1>
-          <p className="note">
-            {search.practice} near {search.place}
-          </p>
-        </div>
-        <label>
-          Years since enrolment
-          <select
-            value={search.minYears}
-            disabled={busy}
-            onChange={(event) =>
-              find({ ...search, minYears: Number(event.target.value) })
-            }
-          >
-            {years.map((least) => (
-              <option key={least} value={least}>
-                {least ? `${least} or more` : "Any"}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      {!total && (
-        <p className="card">
-          No verified advocate who fits is taking new cases near this city yet.
-          {search.minYears > 0 && " Try any number of years."} Your District
-          Legal Services Authority gives free legal help to those who qualify;
-          call the national legal aid helpline on 15100.
-        </p>
-      )}
-      {suggested.length > 0 && (
-        <section id="suggested">
-          <h2>Shown first for your case</h2>
-          <p className="note">
-            Chosen by how near they are, then AdvDesk&apos;s own choice, then
-            how focused they are on this kind of case. One place goes to an
-            advocate whose turn it is. This does not rate anyone.
-          </p>
-          {cards(suggested)}
-          <h2>Everyone else who fits</h2>
-          <p className="note">Nearest first, in no other order.</p>
-        </section>
-      )}
-      {cards(others)}
-      {next && (
-        <button disabled={busy} onClick={more}>
-          {busy ? "Loading…" : "Show more advocates"}
-        </button>
-      )}
     </>
   );
 }

@@ -14,15 +14,15 @@ AdvDesk is a local, single-user voice and text legal-support chat built with Nod
 - `docs/architecture/`: implementation specifications.
 - `docs/plans/`: historical product plans; they do not describe the current app.
 - `env/.env.example`: supported configuration settings.
-- `backend/directory-app.js`, `backend/features/directory/`, `db/advocate-directory.js`, `frontend/directory/`: the advocate directory, a separate public site with its own server and Postgres database. Never give it conversations or matters, and never publish ratings or rankings of advocates. Read `docs/architecture/advocate-directory.md` first.
+- `backend/directory-app.js`, `backend/features/directory/`, `db/advocate-directory.js`, `db/case-requests.js`, `frontend/directory/`: the advocate directory, a separate public site with its own server and Postgres database. Never give it conversations or matters, only the details a client types to request an advocate. Never publish ratings or rankings of advocates. Read `docs/architecture/advocate-directory.md` first.
 
 ## Build, Test, and Development Commands
 
 Use Node.js 24.13+ and npm.
 
 - `npm ci`: install locked dependencies.
-- `npm run dev`: start the server with file watching at `http://127.0.0.1:3002`.
-- `npm start`: run without watching; `npm run dev:conversation` is an alias.
+- `npm run dev`: start the conversation app at `http://127.0.0.1:3002` and the advocate directory at `http://127.0.0.1:3003`, with file watching. `npm run dev:conversation` and `npm run dev:directory` start one of them.
+- `npm start`: run the conversation app without watching; `npm run start:directory` runs the directory.
 - `npm run build`: validate server/module syntax and bundle React with Vite.
 - `npm test`: run conversation and API regressions; requires local socket access.
 - `npm run test:e2e`: run isolated browser regressions using Chrome on port 3019.

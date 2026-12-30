@@ -29,6 +29,8 @@ jobs:
       # Checks login and that nothing is sent anywhere but the provider.
       - run: npm run test:e2e:pages
       - run: npm run build:pages
+        env:
+          ADVDESK_DIRECTORY_API: ${{ vars.ADVDESK_DIRECTORY_API }}
       # Adds the advocate directory at advocates/ once its server has an address.
       - if: vars.ADVDESK_DIRECTORY_API != ''
         run: npm run build:directory:pages

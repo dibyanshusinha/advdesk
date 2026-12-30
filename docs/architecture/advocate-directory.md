@@ -1,21 +1,34 @@
 # Advocate directory
 
-A separate site where advocates create a profile, the administrator verifies it, and clients see verified advocates near them. It has three parts, each hosted on its own:
+A separate site that connects a client with a prepared matter to a verified advocate. It has three sides:
+
+| Who           | Address                           | What they can do                                                                                                                   |
+| ------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Client        | `#case`, from the matter screen   | See the advocates who fit the matter, send requests, choose one who accepted                                                       |
+| Advocate      | the site's own address            | Sign up, fill in a profile, answer requests, settings                                                                              |
+| Administrator | `admin/`, with a separate sign-in | Approve new advocates, take them down, boost them, follow requests, search everyone (**Find an advocate**), see the private scores |
+
+There is no public search page. The list itself holds only what the Bar Council lets advocates publish, and the server cannot prove that a caller has a matter, so treat it as information anyone could reach.
+
+It has three parts, each hosted on its own:
 
 | Part     | Code                                                                                     | On your computer               | Hosted for testing            |
 | -------- | ---------------------------------------------------------------------------------------- | ------------------------------ | ----------------------------- |
 | Page     | `frontend/directory/`                                                                    | served by the backend          | GitHub Pages, at `advocates/` |
 | Backend  | `backend/directory-server.js`, `backend/directory-app.js`, `backend/features/directory/` | port 3003                      | Render, free web service      |
-| Database | `db/advocate-directory.js`, `db/directory-database.js`                                   | PGlite in `db/data/directory/` | Neon, free Postgres           |
+| Database | `db/advocate-directory.js`, `db/case-requests.js`, `db/directory-database.js`            | PGlite in `db/data/directory/` | Neon, free Postgres           |
 
-It shares no process or database with the conversation app. A search sends only a kind of case and a city; no conversation or matter reaches this server. The Pages site does share a browser origin with the interview page, so keep the directory page's content security policy strict and load no outside scripts.
+It shares no process or database with the conversation app. No conversation or matter reaches this server. The matter's link carries the kind of case, the city and one neutral line after `#`, which browsers do not send; the client sees and can change the line before sending a request. The Pages site does share a browser origin with the interview page, so keep the directory page's content security policy strict and load no outside scripts.
 
 ## Rules it keeps
 
 - **Verification.** A profile is `pending` until the administrator verifies or returns it, with a note. A review applies only to the version that was read. Changing the name, address, enrolment, bar association or qualifications needs a new review. One enrolment number can be verified only once.
+- **Requests.** A client can wait for three advocates at a time, ten in all. The advocate sees the kind of case, the city and the client's note, and has 24 hours to accept or decline. The client then chooses one who accepted, which closes the other requests.
+- **Contact details.** A client's name and phone, and an advocate's phone, email and address, are exchanged only when the client chooses. The administrator's request list shows neither the client nor the note. The client shares the matter directly with the advocate.
+- **Keeping client details.** There is no client account: the case is opened by a token kept in the client's browser. The client can delete the case at any time, and it is deleted after 90 days.
 - **What is published.** Only the particulars in the Bar Council of India's schedule for advocates' websites (Rule 36), plus the reasons an advocate matched. See `profile.js` before adding a field.
 - **Everyone who fits is listed.** Clients can page through every verified advocate for their kind of case, nearest band first (within 50 km, within 150 km, then the state) and shuffled within each band. They can filter by years since enrolment, but not sort. An advocate can pick at most four practice areas and three cities.
-- **Suggestions.** When more than three fit, three are suggested first by a private score in `matching.js`: distance (up to 30), the administrator's boost (25) and focus on fewer practice areas (up to 20). Equal scores take turns. The third place always goes to whoever without a boost has waited longest. The administrator can see scores for any search on the review page; clients and advocates cannot.
+- **Suggestions.** When more than three fit, three are suggested first by a private score in `matching.js`: distance (up to 30), the administrator's boost (25) and focus on fewer practice areas (up to 20). Equal scores take turns. The third place always goes to whoever without a boost has waited longest. The administrator can see scores for any search under **Who is shown first**; clients and advocates cannot.
 - **Boost.** The administrator can boost a verified advocate for 7, 30 or 90 days, with a reason kept in the private history. The advocate must still fit the case.
 - **What clients are told.** The page names what decides the suggestions, most important first, including "AdvDesk's own choice". Keep it true and visible. Do not sell boosts without legal advice.
 - **Not taking cases.** Such an advocate is skipped until they turn it back on.
@@ -23,8 +36,10 @@ It shares no process or database with the conversation app. A search sends only 
 ## Try it on your computer
 
 1. In `env/.env`, set `ADVDESK_DIRECTORY_ADMIN_KEY` to a random key of at least 20 characters. `npm run login-key` prints one.
-2. Run `npm run dev:directory` and open <http://127.0.0.1:3003>.
-3. Create an advocate under **For advocates**, then sign out and open <http://127.0.0.1:3003/#review> with the admin key to verify it.
+2. Run `npm run dev`. It starts this site next to the conversation app.
+3. Create an advocate at <http://127.0.0.1:3003>.
+4. Open <http://127.0.0.1:3003/admin/>, sign in with the admin key and approve them.
+5. In [AdvDesk](http://127.0.0.1:3002), talk through a case, prepare the matter, then press **Choose an advocate**.
 
 ## Host it for free
 
@@ -35,7 +50,7 @@ Use made-up advocates while testing: the page is public.
    - Build command: `npm ci --omit=dev`
    - Start command: `npm run start:directory`
    - Environment variables: `ADVDESK_DIRECTORY_DATABASE_URL` (the connection string), `ADVDESK_DIRECTORY_ADMIN_KEY` (your admin key) and `ADVDESK_DIRECTORY_PAGE_ORIGIN` (`https://dibyanshusinha.github.io`, with no path).
-3. **Page.** In this repository's **Settings → Secrets and variables → Actions → Variables**, add `ADVDESK_DIRECTORY_API` with the address Render gives you, such as `https://example.onrender.com`. Then run the **Publish to GitHub Pages** workflow. The page appears at <https://dibyanshusinha.github.io/advdesk/advocates/>. Without the variable it is not published.
+3. **Page.** In this repository's **Settings → Secrets and variables → Actions → Variables**, add `ADVDESK_DIRECTORY_API` with the address Render gives you, such as `https://example.onrender.com`. Then run the **Publish to GitHub Pages** workflow. Advocates use <https://dibyanshusinha.github.io/advdesk/advocates/>, you use <https://dibyanshusinha.github.io/advdesk/advocates/admin/>, and the matter screen gains its **Choose an advocate** button. Without the variable none of this is published.
 
 Never put the connection string or the admin key in the repository or in a variable; they belong only in Render's settings. A free Render service sleeps after 15 minutes without visitors and takes about a minute to wake.
 
@@ -43,7 +58,9 @@ To move to your own domain, change `ADVDESK_DIRECTORY_PAGE_ORIGIN` and `ADVDESK_
 
 ## Before real advocates join
 
-- Send email: to prove an address belongs to the advocate and to reset forgotten passwords. Neither exists yet.
+- Send email: to tell an advocate about a request and a client about an answer, to prove an address belongs to the advocate, and to reset forgotten passwords. None exists yet; both sides must open the site to see news.
+- Check clients' phone numbers, so that nobody can send requests in another person's name.
+- Have the consent text and the 90 days checked against the Digital Personal Data Protection Act.
 - Have an advocate who knows Bar Council rules review the site, including the "Shown first" group, the private score and the boost, and whether the Consumer Protection (E-Commerce) Rules apply.
 - Move to paid plans with backups. The free database keeps only 6 hours of history.
 

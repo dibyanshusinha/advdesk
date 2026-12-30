@@ -1,15 +1,19 @@
-/** An advocate's own page: where the profile stands, whether they take cases, the form. */
+/** An advocate's own account: requests from clients, the profile form and settings. */
 import { useEffect, useState } from "react";
-import { api, session } from "./api.js";
+import { advocate } from "./api.js";
+import { PlaceList } from "./AdvocateList.jsx";
+import { AdvocateRequests } from "./AdvocateRequests.jsx";
 import { ErrorText } from "./ErrorText.jsx";
-import { PlaceList } from "./FindPage.jsx";
+import { Settings } from "./Settings.jsx";
+import { Tabs } from "./Shell.jsx";
 import { SignIn } from "./SignIn.jsx";
 import { useAction } from "./use-action.js";
 
 const STATUS = {
   pending:
-    "Waiting for verification. We check your enrolment before clients can see your profile.",
-  verified: "Verified. Clients can find you while you are taking new cases.",
+    "Waiting for verification. We check your enrolment before clients can send you requests.",
+  verified:
+    "Verified. Clients whose case fits can send you a request while you are taking new cases.",
   returned: "Not verified yet. Please fix this and submit again:",
 };
 const EMPTY = {
@@ -38,20 +42,19 @@ const TEXT = [
 
 export function AdvocatePage({ options }) {
   const [me, setMe] = useState();
-  const [signedIn, setSignedIn] = useState(() => !!session.get());
+  const [signedIn, setSignedIn] = useState(() => advocate.active());
   const [failure, setFailure] = useState();
   useEffect(() => {
     if (!signedIn) return;
-    api("/me").then(setMe, (error) => {
-      // An expired session, or the administrator's: start again as an advocate.
-      if ([401, 403].includes(error.status)) {
-        session.end();
+    advocate.api("/me").then(setMe, (error) => {
+      if (error.status === 401) {
+        advocate.end();
         setSignedIn(false);
       } else setFailure(error);
     });
   }, [signedIn]);
   const leave = () => {
-    session.end();
+    advocate.end();
     setMe(undefined);
     setSignedIn(false);
   };
@@ -63,55 +66,31 @@ export function AdvocatePage({ options }) {
 
 function Account({ me, setMe, leave, options }) {
   const { profile } = me;
-  const { busy, error, run } = useAction();
-  const signOut = run(async () => {
-    await api("/sign-out", { method: "POST" });
-    leave();
-  });
-  const remove = run(async () => {
-    await api("/me", { method: "DELETE" });
-    leave();
-  });
-  const toggle = run(async () =>
-    setMe(
-      await api("/me/taking-cases", {
-        method: "PUT",
-        body: { takingCases: !profile.takingCases },
-      }),
-    ),
-  );
+  const [tab, setTab] = useState(profile ? "requests" : "profile");
   return (
     <>
-      <h1>Your profile</h1>
-      <p className="note">Signed in as {me.email}</p>
+      <Tabs
+        tabs={{
+          ...(profile && { requests: "Requests" }),
+          profile: "Profile",
+          settings: "Settings",
+        }}
+        tab={tab}
+        setTab={setTab}
+      />
       {profile && (
         <section className="card" id="status" data-status={profile.status}>
           <p>{STATUS[profile.status]}</p>
           {profile.note && <blockquote>{profile.note}</blockquote>}
-          <label className="tick">
-            <input
-              type="checkbox"
-              checked={profile.takingCases}
-              disabled={busy}
-              onChange={toggle}
-            />
-            I am taking new cases
-          </label>
         </section>
       )}
-      <ProfileForm profile={profile} setMe={setMe} options={options} />
-      <ErrorText error={error} />
-      <div className="actions">
-        <button onClick={signOut}>Sign out</button>
-        <details>
-          <summary>Delete my account</summary>
-          <p>
-            This removes your profile and everything we hold about you. It
-            cannot be undone.
-          </p>
-          <button onClick={remove}>Delete for good</button>
-        </details>
+      {tab === "requests" && <AdvocateRequests />}
+      {/* Kept while hidden, so that switching tabs does not lose what was typed. */}
+      <div hidden={tab !== "profile"}>
+        <h1>Your profile</h1>
+        <ProfileForm profile={profile} setMe={setMe} options={options} />
       </div>
+      {tab === "settings" && <Settings me={me} setMe={setMe} leave={leave} />}
     </>
   );
 }
@@ -134,7 +113,7 @@ function ProfileForm({ profile, setMe, options }) {
   };
   const submit = run(async () => {
     setMe(
-      await api("/me/profile", {
+      await advocate.api("/me/profile", {
         method: "PUT",
         body: { profile: draft, declaration },
       }),
@@ -146,10 +125,11 @@ function ProfileForm({ profile, setMe, options }) {
   return (
     <form className="card" onSubmit={submit}>
       <p className="note">
-        Clients see what you enter here. From your cities, they see the one
-        nearest to them. Changing your name, address, enrolment, bar association
-        or qualifications needs a new check, and your profile is hidden until
-        then.
+        Clients see your name, enrolment, qualifications and areas of practice,
+        and whichever of your cities is nearest to them. Only a client who
+        chooses you sees your phone, email and address. Changing your name,
+        address, enrolment, bar association or qualifications needs a new check,
+        and your profile is hidden until then.
       </p>
       {TEXT.map(([field, label, attributes]) => (
         <label key={field}>

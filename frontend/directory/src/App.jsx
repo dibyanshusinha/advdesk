@@ -1,64 +1,31 @@
-/** Page shell: clients search at "#", advocates use "#advocate", the reviewer "#review". */
+/**
+ * The public site. Its address opens the advocate's side. A client arrives at "#case"
+ * from a prepared matter in the interview app; there is no open search to land on. The
+ * administrator's side is a separate page, AdminPage.jsx.
+ */
 import { useEffect, useState } from "react";
-import { api } from "./api.js";
-import { FindPage } from "./FindPage.jsx";
 import { AdvocatePage } from "./AdvocatePage.jsx";
-import { ReviewPage } from "./ReviewPage.jsx";
+import { CasePage } from "./CasePage.jsx";
+import { Shell } from "./Shell.jsx";
 
-const PAGES = { advocate: AdvocatePage, review: ReviewPage };
-const pageName = () => location.hash.slice(1).split("?")[0];
+const isCase = () => /^#case\b/.test(location.hash);
 
 export function App() {
-  const [page, setPage] = useState(pageName);
-  const [options, setOptions] = useState();
-  const [slow, setSlow] = useState(false);
-  const [error, setError] = useState("");
+  // Counting visits starts the page again when another matter opens it.
+  const [visit, setVisit] = useState(() => ({ client: isCase(), count: 0 }));
   useEffect(() => {
-    const changed = () => setPage(pageName());
+    const changed = () =>
+      setVisit(({ count }) => ({ client: isCase(), count: count + 1 }));
     addEventListener("hashchange", changed);
-    const timer = setTimeout(() => setSlow(true), 4000);
-    api("/options")
-      .then(setOptions, (failure) => setError(failure.message))
-      .finally(() => clearTimeout(timer));
-    return () => {
-      removeEventListener("hashchange", changed);
-      clearTimeout(timer);
-    };
+    return () => removeEventListener("hashchange", changed);
   }, []);
-  const Page = PAGES[page] || FindPage;
-  const link = (name, label) => (
-    <a href={`#${name}`} aria-current={page === name ? "page" : undefined}>
-      {label}
-    </a>
-  );
-  return (
-    <>
-      <header>
-        <div>
-          <strong>AdvDesk</strong>
-          <nav>
-            {link("", "Find an advocate")}
-            {link("advocate", "For advocates")}
-          </nav>
-        </div>
-      </header>
-      <main>
-        <div className={Page === FindPage ? undefined : "narrow"}>
-          {error ? (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          ) : options ? (
-            <Page options={options} />
-          ) : (
-            <p role="status">
-              {slow
-                ? "Waking the server up. This can take about a minute."
-                : "Loading…"}
-            </p>
-          )}
-        </div>
-      </main>
-    </>
+  return visit.client ? (
+    <Shell title="Your case" wide>
+      {(options) => <CasePage key={visit.count} options={options} />}
+    </Shell>
+  ) : (
+    <Shell title="For advocates">
+      {(options) => <AdvocatePage options={options} />}
+    </Shell>
   );
 }

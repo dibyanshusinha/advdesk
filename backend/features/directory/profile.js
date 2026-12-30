@@ -54,7 +54,8 @@ export const COUNCILS = [
 export const MAX_PRACTICES = 4;
 export const MAX_CITIES = 3;
 
-const line = (label, max) =>
+/** Required text on one line. */
+export const line = (label, max) =>
   z
     .string({ error: `${label} is needed.` })
     .transform((value) => value.replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim())
@@ -76,14 +77,17 @@ const chosen = (label, max, allowed) =>
       `Choose each of ${label} once.`,
     );
 
-export const profileSchema = z.strictObject({
-  name: line("Your name", 100),
-  phone: line("Office phone", 20).refine(
+export const phoneNumber = (label) =>
+  line(label, 20).refine(
     (value) =>
       /^\+?[\d ()-]+$/.test(value) &&
       /^\d{10,13}$/.test(value.replace(/\D/g, "")),
     "Enter the phone number with 10 to 13 digits.",
-  ),
+  );
+
+export const profileSchema = z.strictObject({
+  name: line("Your name", 100),
+  phone: phoneNumber("Office phone"),
   email: z.email("Enter the office email in full.").max(254),
   address: line("Office address", 300),
   enrolmentNumber: line("Enrolment number", 40).refine(
@@ -124,8 +128,22 @@ export const needsReview = (before, after) =>
 export const enrolmentKey = ({ council, enrolmentNumber }) =>
   `${council}:${enrolmentNumber.toUpperCase().replace(/[^A-Z0-9]+/g, "/")}`;
 
-/** The fields clients see. A search adds only the practice city nearest to it. */
-export const publicProfile = ({ cities: _, ...profile }) => profile;
+/** How to reach an advocate: shown only to a client who has chosen them. */
+export const contactDetails = ({ phone, email, address }) => ({
+  phone,
+  email,
+  address,
+});
+/** The fields every client sees. A search adds only the practice city nearest to it. */
+export const publicProfile = (profile) => ({
+  name: profile.name,
+  enrolmentNumber: profile.enrolmentNumber,
+  enrolmentDate: profile.enrolmentDate,
+  council: profile.council,
+  barAssociation: profile.barAssociation,
+  qualifications: profile.qualifications,
+  practices: profile.practices,
+});
 
 /** Whole years since a date such as "2009-08-14". */
 export function yearsSince(date, now) {

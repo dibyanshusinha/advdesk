@@ -52,23 +52,8 @@ header strong {
   font-size: 20px;
   color: var(--blue);
 }
-nav {
-  display: flex;
-  gap: 18px;
-  font-size: 14px;
-}
 a {
   color: var(--blue);
-}
-nav a {
-  padding: 16px 0 13px;
-  color: var(--muted);
-  text-decoration: none;
-  border-bottom: 3px solid transparent;
-}
-nav a[aria-current] {
-  color: var(--ink);
-  border-color: var(--blue);
 }
 h1 {
   margin: 0 0 4px;
@@ -498,7 +483,7 @@ td small {
     flex-wrap: wrap;
     gap: 4px 16px;
   }
-  /* The contact details matter more than the enrolment details on a phone. */
+  /* How a request works matters more than the enrolment details on a phone. */
   .columns > :last-child {
     order: -1;
   }
@@ -511,4 +496,80 @@ td small {
   dd {
     margin-bottom: 8px;
   }
+}
+
+/* Tabs, requests and the administrator's page */
+header > div {
+  min-height: 56px;
+}
+header span {
+  color: var(--muted);
+  font-size: 14px;
+}
+[hidden] {
+  display: none !important;
+}
+.tabs {
+  display: flex;
+  gap: 4px 18px;
+  margin-bottom: 22px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
+.tabs button {
+  flex: none;
+  padding: 10px 0;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+}
+.tabs button[aria-current] {
+  color: var(--ink);
+  border-color: var(--blue);
+}
+button.link {
+  min-height: 0;
+  padding: 0;
+  font-size: 14px;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+}
+a.button {
+  display: inline-block;
+  padding: 11px 16px;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  background: var(--blue);
+  border-radius: 8px;
+}
+.status {
+  font-weight: 600;
+}
+[data-status="accepted"] > .status,
+[data-status="chosen"] > .status {
+  color: var(--green);
+}
+.facts {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 14px;
+  margin-bottom: 14px;
+  overflow-wrap: anywhere;
+}
+.facts .avatar {
+  width: 56px;
+  height: 56px;
+  font-size: 20px;
+}
+.facts h2,
+.facts p {
+  margin: 0;
+}
+.sign-out {
+  margin-top: 28px;
 }

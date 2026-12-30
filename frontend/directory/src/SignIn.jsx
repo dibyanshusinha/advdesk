@@ -1,6 +1,6 @@
 /** Sign in, or create an account, with an email address and a password. */
 import { useState } from "react";
-import { api, session } from "./api.js";
+import { api, advocate } from "./api.js";
 import { ErrorText } from "./ErrorText.jsx";
 import { useAction } from "./use-action.js";
 
@@ -13,7 +13,7 @@ export function SignIn({ onSignedIn }) {
     const { token } = await api(creating ? "/sign-up" : "/sign-in", {
       body: { email, password },
     });
-    session.start(token);
+    advocate.start(token);
     await onSignedIn();
   });
   return (
@@ -21,8 +21,9 @@ export function SignIn({ onSignedIn }) {
       <h1>For advocates</h1>
       <p className="note">
         Create your profile, free. Once we have checked your enrolment, clients
-        nearby with a matching case can find you. Clients can see every advocate
-        who fits, and AdvDesk picks a few to show first.
+        nearby with a matching case can send you a request, and you accept or
+        decline. Clients can see every advocate who fits, and AdvDesk picks a
+        few to show first.
       </p>
       <form className="card" onSubmit={submit}>
         <label>

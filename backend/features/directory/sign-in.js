@@ -15,6 +15,11 @@ const derive = promisify(scrypt);
 const COST = { N: 2 ** 14, r: 8, p: 5 };
 const sha256 = (value) => createHash("sha256").update(value).digest();
 const tokenHash = (token) => sha256(token).toString("hex");
+/** A token to give away once, and the hash of it to keep. */
+export function newToken() {
+  const token = randomBytes(32).toString("base64url");
+  return { token, tokenHash: tokenHash(token) };
+}
 
 async function hashPassword(password, salt = randomBytes(16)) {
   const key = await derive(password.normalize("NFKC"), salt, 32, COST);
@@ -30,9 +35,9 @@ const NOBODY = await hashPassword(randomBytes(16).toString("hex"));
 
 export function createSignIn(store, { adminKey, now }) {
   const open = async (session, duration) => {
-    const token = randomBytes(32).toString("base64url");
+    const { token, tokenHash } = newToken();
     await store.createSession({
-      tokenHash: tokenHash(token),
+      tokenHash,
       expires: now() + duration,
       now: now(),
       ...session,
@@ -67,14 +72,29 @@ export function createSignIn(store, { adminKey, now }) {
     },
     /** { admin: true }, { id, email }, or undefined when signed out. */
     async session(req) {
-      const token = bearer(req);
-      return token && store.session(tokenHash(token), now());
+      const hash = bearerHash(req);
+      return hash && store.session(hash, now());
     },
     async end(req) {
-      const token = bearer(req);
-      if (token) await store.deleteSession(tokenHash(token));
+      const hash = bearerHash(req);
+      if (hash) await store.deleteSession(hash);
+    },
+    /** Change a password and sign out everywhere else. False if the old one is wrong. */
+    async changePassword(req, accountId, { current, password }) {
+      const stored = await store.passwordHash(accountId);
+      if (!stored || !(await passwordMatches(current, stored))) return false;
+      await store.setPassword(
+        accountId,
+        await hashPassword(password),
+        bearerHash(req),
+      );
+      return true;
     },
   };
 }
 
-const bearer = (req) => /^Bearer (\S+)$/.exec(req.headers.authorization)?.[1];
+/** The hash of the token sent with a request, if any. */
+export function bearerHash(req) {
+  const [, token] = /^Bearer (\S+)$/.exec(req.headers.authorization) || [];
+  return token && tokenHash(token);
+}

@@ -1,89 +1,180 @@
-/** The administrator's page: check each advocate's enrolment, then verify or return it. */
+/**
+ * The administrator's site, on its own address with its own sign-in: approve advocates,
+ * boost them, follow requests and search the directory.
+ */
 import { useEffect, useState } from "react";
-import { api, session } from "./api.js";
+import { admin, api } from "./api.js";
+import { CaseFields } from "./AdvocateList.jsx";
 import { ErrorText } from "./ErrorText.jsx";
-import { PlaceList } from "./FindPage.jsx";
+import { FindPage } from "./FindPage.jsx";
+import { Tabs } from "./Shell.jsx";
 import { useAction } from "./use-action.js";
 
-const HEADINGS = {
-  pending: "Waiting for you",
-  verified: "Verified",
-  returned: "Returned to the advocate",
-};
-
 const DECISIONS = {
-  verify: "verified",
-  return: "returned",
+  verify: "approved",
+  return: "sent back",
   boost: "boosted",
   unboost: "boost ended",
 };
 const date = (time) =>
   new Date(time).toLocaleDateString("en-IN", { dateStyle: "long" });
 
-export function ReviewPage({ options }) {
-  const [signedIn, setSignedIn] = useState(() => !!session.get());
+export function AdminPage({ options }) {
+  const [signedIn, setSignedIn] = useState(() => admin.active());
   const [profiles, setProfiles] = useState();
+  const [tab, setTab] = useState("signups");
   const [failure, setFailure] = useState();
   useEffect(() => {
     if (!signedIn) return;
-    api("/admin/profiles").then(
+    admin.api("/admin/profiles").then(
       (result) => setProfiles(result.profiles),
       (error) => {
-        // An expired session, or an advocate's: ask for the admin key.
-        if ([401, 403].includes(error.status)) setSignedIn(false);
-        else setFailure(error);
+        if (error.status === 401) {
+          admin.end();
+          setSignedIn(false);
+        } else setFailure(error);
       },
     );
   }, [signedIn]);
   if (!signedIn) return <AdminSignIn onSignedIn={() => setSignedIn(true)} />;
   if (failure) return <ErrorText error={failure} />;
   if (!profiles) return <p role="status">Loading…</p>;
+  const waiting = profiles.filter(({ status }) => status === "pending");
+  const list = (group, none) =>
+    group.length ? (
+      group.map((profile) => (
+        <Profile
+          key={`${profile.id}:${profile.version}:${profile.boostedUntil}`}
+          profile={profile}
+          setProfiles={setProfiles}
+        />
+      ))
+    ) : (
+      <p className="card">{none}</p>
+    );
+  const group = (status) =>
+    profiles.filter((profile) => profile.status === status);
   const signOut = async () => {
-    await api("/sign-out", { method: "POST" }).catch(() => {});
-    session.end();
+    await admin.api("/sign-out", { method: "POST" }).catch(() => {});
+    admin.end();
     setProfiles(undefined);
     setSignedIn(false);
   };
   return (
     <>
-      <h1>Review advocates</h1>
-      <div className="card note">
-        <p>Before you verify someone:</p>
-        <ol>
-          <li>
-            Find the enrolment number on the State Bar Council&apos;s roll, and
-            check that the name and date match and the enrolment is active.
-          </li>
-          <li>
-            Confirm this person is that advocate. Enrolment numbers are public,
-            so use a phone number or email from the Bar Council or the bar
-            association, not the one typed here.
-          </li>
-          <li>
-            Check that the profile only states facts, with no praise or claims.
-          </li>
-        </ol>
-      </div>
-      {Object.entries(HEADINGS).map(([status, heading]) => {
-        const group = profiles.filter((profile) => profile.status === status);
-        return (
-          <section key={status} id={status}>
-            <h2>
-              {heading} ({group.length})
-            </h2>
-            {group.map((profile) => (
-              <Profile
-                key={`${profile.id}:${profile.version}:${profile.boostedUntil}`}
-                profile={profile}
-                setProfiles={setProfiles}
-              />
-            ))}
-          </section>
-        );
-      })}
-      <Scores options={options} />
-      <button onClick={signOut}>Sign out</button>
+      <Tabs
+        tabs={{
+          signups: `New sign-ups (${waiting.length})`,
+          advocates: "Advocates",
+          requests: "Requests",
+          find: "Find an advocate",
+          scores: "Who is shown first",
+        }}
+        tab={tab}
+        setTab={setTab}
+      />
+      {tab === "signups" && (
+        <>
+          <h1>New sign-ups</h1>
+          <p className="note">
+            These people say they are advocates. Clients cannot see them until
+            you approve them.
+          </p>
+          <details className="card">
+            <summary>What to check before you approve</summary>
+            <ol>
+              <li>
+                Find the enrolment number on the State Bar Council&apos;s roll,
+                and check that the name and date match and the enrolment is
+                active.
+              </li>
+              <li>
+                Confirm this person is that advocate. Enrolment numbers are
+                public, so use a phone number or email from the Bar Council or
+                the bar association, not the one typed here.
+              </li>
+              <li>
+                Check that the profile only states facts, with no praise or
+                claims.
+              </li>
+            </ol>
+          </details>
+          {list(waiting, "Nobody is waiting for approval.")}
+        </>
+      )}
+      {tab === "advocates" && (
+        <>
+          <h1>Approved advocates</h1>
+          {list(group("verified"), "Nobody has been approved yet.")}
+          <h2>Sent back or taken down</h2>
+          {list(group("returned"), "Nobody.")}
+        </>
+      )}
+      {tab === "requests" && <Requests />}
+      {tab === "find" && <FindPage options={options} />}
+      {tab === "scores" && <Scores options={options} />}
+      <button className="sign-out" onClick={signOut}>
+        Sign out
+      </button>
     </>
+  );
+}
+
+const REQUEST_STATUS = {
+  waiting: "Waiting",
+  expired: "No answer",
+  accepted: "Accepted",
+  declined: "Declined",
+  withdrawn: "Withdrawn",
+  chosen: "Chosen by the client",
+  closed: "Client chose another",
+};
+
+/** What clients asked for, without who they are. */
+function Requests() {
+  const [requests, setRequests] = useState();
+  const [failure, setFailure] = useState();
+  useEffect(() => {
+    admin
+      .api("/admin/requests")
+      .then((result) => setRequests(result.requests), setFailure);
+  }, []);
+  return (
+    <section id="requests">
+      <h1>Requests to advocates</h1>
+      <p className="note">
+        The latest 200. A client&apos;s name, phone and note are not shown here.
+      </p>
+      <ErrorText error={failure} />
+      <div className="card scroll">
+        {requests?.length === 0 && <p>No requests yet.</p>}
+        {requests?.length > 0 && (
+          <table>
+            <thead>
+              <tr>
+                <th>Sent</th>
+                <th>Case</th>
+                <th>Advocate</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {requests.map((request) => (
+                <tr key={request.id}>
+                  <td>{date(request.requestedAt)}</td>
+                  <td>
+                    {request.practice}
+                    <small>{request.place}</small>
+                  </td>
+                  <td>{request.advocate}</td>
+                  <td>{REQUEST_STATUS[request.status]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -95,11 +186,11 @@ function Scores({ options }) {
   const change = (field) => (event) =>
     setSearch({ ...search, [field]: event.target.value });
   const submit = run(async () =>
-    setScores((await api("/admin/scores", { body: search })).scores),
+    setScores((await admin.api("/admin/scores", { body: search })).scores),
   );
   return (
     <section id="scores">
-      <h2>Private scores</h2>
+      <h1>Who is shown first</h1>
       <div className="card">
         <p className="note">
           The two best scores are suggested first, and equal scores take turns.
@@ -107,30 +198,7 @@ function Scores({ options }) {
           Clients never see scores.
         </p>
         <form className="search" onSubmit={submit}>
-          <label>
-            City
-            <input
-              list="places"
-              required
-              autoComplete="off"
-              value={search.place}
-              onChange={change("place")}
-            />
-          </label>
-          <PlaceList options={options} />
-          <label>
-            Kind of case
-            <select
-              required
-              value={search.practice}
-              onChange={change("practice")}
-            >
-              <option value="">Choose one</option>
-              {options.practices.map((name) => (
-                <option key={name}>{name}</option>
-              ))}
-            </select>
-          </label>
+          <CaseFields options={options} values={search} change={change} />
           <button disabled={busy}>Show scores</button>
         </form>
         <ErrorText error={error} />
@@ -180,12 +248,12 @@ function AdminSignIn({ onSignedIn }) {
   const { busy, error, run } = useAction();
   const submit = run(async () => {
     const { token } = await api("/admin/sign-in", { body: { key } });
-    session.start(token);
+    admin.start(token);
     onSignedIn();
   });
   return (
     <>
-      <h1>Review advocates</h1>
+      <h1>Admin sign-in</h1>
       <form className="card" onSubmit={submit}>
         <label>
           Admin key
@@ -213,7 +281,7 @@ function Profile({ profile, setProfiles }) {
   const { busy, error, run } = useAction();
   const decide = (decision) =>
     run(async () => {
-      const result = await api(`/admin/profiles/${profile.id}/review`, {
+      const result = await admin.api(`/admin/profiles/${profile.id}/review`, {
         body: { decision, note, version: profile.version },
       });
       setProfiles(result.profiles);
@@ -264,7 +332,7 @@ function Profile({ profile, setProfiles }) {
       <label>
         {profile.status === "verified"
           ? "Why it is being taken down (the advocate sees this)"
-          : "How you checked, or what to fix (the advocate sees this only if you return it)"}
+          : "How you checked, or what to fix (the advocate sees this only if you send it back)"}
         <textarea
           rows="2"
           value={note}
@@ -278,12 +346,12 @@ function Profile({ profile, setProfiles }) {
             disabled={busy}
             onClick={decide("verify")}
           >
-            Verify
+            Approve
           </button>
         )}
         {profile.status !== "returned" && (
           <button disabled={busy} onClick={decide("return")}>
-            {profile.status === "verified" ? "Take down" : "Return"}
+            {profile.status === "verified" ? "Take down" : "Send back"}
           </button>
         )}
       </div>
@@ -303,7 +371,7 @@ function Boost({ profile, setProfiles }) {
   const [boosted] = useState(() => profile.boostedUntil > Date.now());
   const save = (length) =>
     run(async () => {
-      const result = await api(`/admin/profiles/${profile.id}/boost`, {
+      const result = await admin.api(`/admin/profiles/${profile.id}/boost`, {
         method: "PUT",
         body: { days: length, note },
       });

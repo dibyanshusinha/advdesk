@@ -1,8 +1,11 @@
 /**
  * Advocate accounts, profiles and reviews, in Postgres. This database is separate from
  * the conversation database, and must never hold a client's conversation or matter.
+ * Clients' requests are in case-requests.js.
  * Times are milliseconds since 1970.
  */
+import { createCaseStore } from "./case-requests.js";
+
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS accounts (
      id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, email TEXT NOT NULL UNIQUE,
@@ -42,6 +45,7 @@ export async function createDirectoryStore(database) {
   const { query, transaction } = database;
   for (const table of TABLES) await query(table);
   return {
+    cases: await createCaseStore(database),
     /** The new account's ID, or undefined if the email already has one. */
     async createAccount({ email, passwordHash, now }) {
       const [row] = await query(
@@ -56,6 +60,26 @@ export async function createDirectoryStore(database) {
         [email],
       );
       return row;
+    },
+    async passwordHash(id) {
+      const [row] = await query(
+        "SELECT password_hash FROM accounts WHERE id = $1",
+        [id],
+      );
+      return row?.password_hash;
+    },
+    /** Also ends every session but the one given. */
+    async setPassword(id, passwordHash, keepTokenHash) {
+      await transaction(async (query) => {
+        await query("UPDATE accounts SET password_hash = $1 WHERE id = $2", [
+          passwordHash,
+          id,
+        ]);
+        await query(
+          "DELETE FROM sessions WHERE account_id = $1 AND token_hash <> $2",
+          [id, keepTokenHash],
+        );
+      });
     },
     /** Removes the profile, sessions and reviews with the account. */
     async deleteAccount(id) {

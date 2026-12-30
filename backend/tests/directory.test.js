@@ -1,10 +1,12 @@
 /** Advocate signup, verification and the client's search, through the HTTP API. */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import request from "supertest";
 import { openLocal } from "../../db/directory-database.js";
+import { advocateLink } from "../../frontend/src/shared/advocate-link.js";
 import { shuffled, suggest, whoFits } from "../features/directory/matching.js";
-import { yearsSince } from "../features/directory/profile.js";
+import { PRACTICES, yearsSince } from "../features/directory/profile.js";
 
 const { createDirectoryApp, directoryConfig } =
   await import("../directory-app.js");
@@ -111,20 +113,18 @@ test("a profile is shown only after the administrator verifies it", async (t) =>
   const [shown] = await search();
   assert.equal(shown.name, "Asha Example");
   assert.deepEqual(shown.near, { city: "Ranchi, Jharkhand", km: 0 });
-  // Neither the private sign-in email nor any order or popularity signal is published.
+  // Neither contact details, the private sign-in email nor any order or popularity signal is published.
   assert.deepEqual(
     Object.keys(shown).sort(),
     [
-      "address",
       "barAssociation",
       "checkedOn",
       "council",
-      "email",
       "enrolmentDate",
       "enrolmentNumber",
+      "id",
       "name",
       "near",
-      "phone",
       "practices",
       "qualifications",
       "years",
@@ -139,7 +139,7 @@ test("changing checked details hides the profile; changing the rest does not", a
   const same = { name: "Asha", enrolmentNumber: "JH/465/2009" };
   let saved = await save(token, { ...same, phone: "0651 2345678" });
   assert.equal(saved.body.profile.status, "verified");
-  assert.equal((await search())[0].phone, "0651 2345678");
+  assert.equal((await search()).length, 1);
   saved = await save(token, { ...same, address: "The best lawyer in Ranchi" });
   assert.equal(saved.body.profile.status, "pending");
   assert.deepEqual(await search(), []);
@@ -376,6 +376,232 @@ test("clients can ask for a minimum number of years since enrolment", async (t) 
   assert.equal(refused.status, 400);
   assert.equal(yearsSince("2009-08-14", Date.parse("2026-08-13")), 16);
   assert.equal(yearsSince("2009-08-14", Date.parse("2026-08-14")), 17);
+});
+
+const DAY = 24 * 3_600_000;
+/** A client's case and the calls that act on it. */
+async function openCase({ call, page }) {
+  const { token } = (
+    await call("post", "/case", {
+      body: {
+        ...ranchi,
+        note: "Bail needed after an arrest today",
+        name: "Client Example",
+        phone: "98765 00000",
+        consent: true,
+      },
+    })
+  ).body;
+  const act = (method, path = "", body) =>
+    call(method, `/case${path}`, { token, body });
+  const found = await page();
+  const idOf = (name) =>
+    [...found.suggested, ...found.others].find(
+      (advocate) => advocate.name === name,
+    ).id;
+  return {
+    act,
+    ask: (name) => act("post", "/requests", { advocateId: idOf(name) }),
+    requests: async () => (await act("get")).body.requests,
+  };
+}
+const inbox = async (call, token) =>
+  (await call("get", "/me/requests", { token })).body.requests;
+
+test("contact details are exchanged only once a client chooses an advocate who accepted", async (t) => {
+  const context = await setup(t);
+  const { call, verified, admin } = context;
+  const asha = await verified("Asha");
+  const bimal = await verified("Bimal");
+  const client = await openCase(context);
+  assert.equal((await client.ask("Asha")).status, 200);
+  assert.equal((await client.ask("Bimal")).status, 200);
+  assert.equal((await client.ask("Asha")).status, 409);
+
+  const [waiting] = await inbox(call, asha);
+  assert.equal(waiting.status, "waiting");
+  assert.equal(waiting.note, "Bail needed after an arrest today");
+  const answer = (token, id, accept) =>
+    call("post", `/me/requests/${id}/answer`, { token, body: { accept } });
+  // Someone else's request cannot be answered.
+  assert.equal((await answer(bimal, waiting.id, true)).status, 409);
+  const early = await client.act("post", `/requests/${waiting.id}/choose`);
+  assert.equal(early.status, 409);
+  assert.equal((await answer(asha, waiting.id, true)).status, 200);
+
+  const private_ = /Client Example|98765|office@example|Court Road/;
+  assert.doesNotMatch(JSON.stringify(await inbox(call, asha)), private_);
+  assert.doesNotMatch(JSON.stringify(await client.requests()), private_);
+
+  const chosen = await client.act("post", `/requests/${waiting.id}/choose`);
+  assert.equal(chosen.status, 200);
+  const byName = Object.fromEntries(
+    chosen.body.requests.map((request) => [request.advocate.name, request]),
+  );
+  assert.equal(byName.Asha.status, "chosen");
+  assert.equal(byName.Asha.contact.phone, details.phone);
+  assert.equal(byName.Bimal.status, "closed");
+  assert.equal(byName.Bimal.contact, undefined);
+  assert.deepEqual((await inbox(call, asha))[0].client, {
+    name: "Client Example",
+    phone: "98765 00000",
+  });
+  assert.equal((await inbox(call, bimal))[0].client, undefined);
+
+  // The administrator follows requests without learning who the client is.
+  const seen = (await call("get", "/admin/requests", { token: admin })).body;
+  assert.equal(seen.requests.length, 2);
+  assert.doesNotMatch(JSON.stringify(seen), /Client Example|98765|Bail/);
+  const refused = await call("get", "/admin/requests", { token: asha });
+  assert.equal(refused.status, 403);
+
+  await client.act("delete");
+  assert.equal((await client.act("get")).status, 404);
+  assert.deepEqual(await inbox(call, asha), []);
+});
+
+test("a request lapses after 24 hours, and a case after 90 days", async (t) => {
+  const context = await setup(t);
+  const { call, clock, verified } = context;
+  const token = await verified("Asha");
+  const client = await openCase(context);
+  await client.ask("Asha");
+  const [{ id }] = await inbox(call, token);
+  clock.now += DAY;
+  assert.equal((await client.requests())[0].status, "expired");
+  const late = await call("post", `/me/requests/${id}/answer`, {
+    token,
+    body: { accept: true },
+  });
+  assert.equal(late.status, 409);
+  clock.now += 89 * DAY;
+  assert.equal((await client.act("get")).status, 404);
+});
+
+test("a client waits for three advocates at a time and can withdraw", async (t) => {
+  const context = await setup(t);
+  for (const name of ["Asha", "Bimal", "Chandra", "Dev"])
+    await context.verified(name);
+  const client = await openCase(context);
+  for (const name of ["Asha", "Bimal", "Chandra"])
+    assert.equal((await client.ask(name)).status, 200);
+  assert.equal((await client.ask("Dev")).status, 409);
+  const [{ id }] = await client.requests();
+  await client.act("post", `/requests/${id}/withdraw`);
+  assert.equal((await client.ask("Dev")).status, 200);
+});
+
+test("an advocate taken down neither gets requests nor sees clients", async (t) => {
+  const context = await setup(t);
+  const { call, verified, review } = context;
+  const token = await verified("Asha");
+  await verified("Bimal");
+  const client = await openCase(context);
+  await client.ask("Asha");
+  const [{ id }] = await inbox(call, token);
+  const accept = { token, body: { accept: true } };
+  await call("post", `/me/requests/${id}/answer`, accept);
+  await review("Asha", "return");
+  assert.deepEqual(await inbox(call, token), []);
+  const choose = await client.act("post", `/requests/${id}/choose`);
+  assert.equal(choose.status, 409);
+  await review("Bimal", "return");
+  assert.equal((await client.ask("Bimal")).status, 409);
+});
+
+test("a case needs consent and complete details", async (t) => {
+  const { call } = await setup(t);
+  const body = {
+    ...ranchi,
+    note: "Bail needed",
+    name: "Client Example",
+    phone: "9876500000",
+    consent: true,
+  };
+  for (const change of [
+    { consent: false },
+    { note: " " },
+    { note: "x".repeat(501) },
+    { phone: "123" },
+    { matter: "MATTER" },
+  ]) {
+    const refused = await call("post", "/case", {
+      body: { ...body, ...change },
+    });
+    assert.equal(refused.status, 400);
+  }
+  assert.equal((await call("get", "/case")).status, 404);
+});
+
+test("only the administrator's search has contact details, and it uses no turns", async (t) => {
+  const { call, verified, admin } = await setup(t);
+  for (const name of ["Asha", "Bimal", "Chandra", "Dev"]) await verified(name);
+  const found = await call("post", "/search", { token: admin, body: ranchi });
+  assert.equal(found.body.suggested[0].contact.phone, details.phone);
+  const { scores } = (
+    await call("post", "/admin/scores", { token: admin, body: ranchi })
+  ).body;
+  assert.ok(scores.every(({ lastSuggested }) => lastSuggested === 0));
+});
+
+test("changing the password signs out other devices", async (t) => {
+  const { call, signUp } = await setup(t);
+  const old = await signUp("asha@example.test");
+  const signIn = (password) =>
+    call("post", "/sign-in", {
+      body: { email: "asha@example.test", password },
+    });
+  const { token } = (await signIn(PASSWORD)).body;
+  const change = (current) =>
+    call("put", "/me/password", {
+      token,
+      body: { current, password: "another good password" },
+    });
+  assert.equal((await change("wrong")).status, 400);
+  assert.equal((await change(PASSWORD)).status, 200);
+  assert.equal((await call("get", "/me", { token })).status, 200);
+  assert.equal((await call("get", "/me", { token: old })).status, 401);
+  assert.equal((await signIn(PASSWORD)).status, 400);
+  assert.equal((await signIn("another good password")).status, 200);
+});
+
+test("a matter's link carries only the kind of case, the city and one line", () => {
+  const read = (matter) => {
+    const [page, details] = advocateLink("https://a.example/", matter).split(
+      "?",
+    );
+    assert.equal(page, "https://a.example/#case");
+    return Object.fromEntries(new URLSearchParams(details));
+  };
+  assert.deepEqual(
+    read(`MATTER
+Unlicensed gun, neighbour hurt
+
+ADVOCATE NEEDED
+Practice: Criminal defence
+City: Ranchi
+State: Jharkhand
+Request: Help is needed with a police case at an early stage.
+
+STILL TO CONFIRM
+- Who saw it?`),
+    {
+      practice: "Criminal defence",
+      place: "Ranchi, Jharkhand",
+      note: "Help is needed with a police case at an early stage.",
+    },
+  );
+  const blank = { practice: "", place: "", note: "" };
+  assert.deepEqual(read("MATTER\nWritten before this section existed"), blank);
+  assert.deepEqual(
+    read("ADVOCATE NEEDED\nPractice: Not known\nCity: Not known"),
+    blank,
+  );
+  const prompt = readFileSync(
+    new URL("../features/conversation/matter-prompt.md", import.meta.url),
+    "utf8",
+  );
+  for (const name of PRACTICES) assert.ok(prompt.includes(name), name);
 });
 
 test("only the right password signs in, and the email is not case-sensitive", async (t) => {

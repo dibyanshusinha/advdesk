@@ -22,7 +22,7 @@ app.locals.converse = async () => {
   return { reply: "Keep the payment record. What delivery date was agreed?" };
 };
 app.locals.prepareMatter = async ({ turns }) => ({
-  matter: `MATTER\nUnpaid delivery\n\nCLIENT\nName: To be filled in\n\nWHAT HAPPENED\n- ${turns.length} messages`,
+  matter: `MATTER\nUnpaid delivery\n\nCLIENT\nName: To be filled in\n\nWHAT HAPPENED\n- ${turns.length} messages\n\nADVOCATE NEEDED\nPractice: Job and labour\nCity: Ranchi\nState: Jharkhand\nRequest: Help is needed with unpaid wages.`,
 });
 const server = await new Promise((resolve) => {
   const value = app.listen(3019, "127.0.0.1", () => resolve(value));
@@ -229,6 +229,19 @@ try {
   await brief.waitFor();
   await brief.fill(
     (await brief.inputValue()).replace("To be filled in", "Asha Kumari"),
+  );
+  // Only the finished matter leads to advocates, and only four details go along.
+  const link = new URL(
+    await page.locator("#matter-advocates").getAttribute("href"),
+  );
+  assert.equal(link.origin, "http://127.0.0.1:3003");
+  assert.deepEqual(
+    [...new URLSearchParams(link.hash.split("?")[1]).values()],
+    [
+      "Job and labour",
+      "Ranchi, Jharkhand",
+      "Help is needed with unpaid wages.",
+    ],
   );
   await page.screenshot({
     path: join(tmpdir(), "advdesk-matter-mobile.png"),

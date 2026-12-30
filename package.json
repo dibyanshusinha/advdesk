@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "node backend/scripts/dev.mjs",
-    "dev:conversation": "node backend/scripts/dev.mjs",
+    "dev:conversation": "node backend/scripts/dev.mjs conversation",
     "dev:directory": "node backend/scripts/dev.mjs directory",
     "start": "node backend/server.js",
     "build": "node backend/scripts/check-source.mjs && vite build --config frontend/vite.config.js && npm run build:directory",
