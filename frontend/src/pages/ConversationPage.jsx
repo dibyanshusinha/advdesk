@@ -178,6 +178,21 @@ export function ConversationPage() {
         >
           Send answer
         </button>
+        <button
+          className="btn subtle"
+          id="open-matter"
+          type="button"
+          onClick={a.openMatter}
+          hidden={
+            !s.sessionId ||
+            s.busy ||
+            !s.turns.some((turn) => turn.role === "assistant")
+          }
+        >
+          {s.matter
+            ? "Open matter for your advocate"
+            : "Prepare matter for your advocate"}
+        </button>
       </div>
     </section>
   );

@@ -46,9 +46,12 @@ export function createWorkspace() {
     editIndex: null,
     busy: false,
     retry: false,
+    matterBusy: false,
+    matterError: "",
   };
   const listeners = new Set();
   let request,
+    matterRequest,
     version = 0,
     disposed = false,
     storageFailed = false;
@@ -85,7 +88,17 @@ export function createWorkspace() {
   // The unanswered pendingRequest is kept so the next request can supersede it.
   function replaceTurns(turns) {
     version++;
-    update({ turns, statements: userText(turns) });
+    const statements = userText(turns);
+    // A brief written before the person's account changed no longer covers it all.
+    const changed =
+      JSON.stringify(statements) !== JSON.stringify(state.statements);
+    update({
+      turns,
+      statements,
+      ...(state.matter && changed
+        ? { matter: { ...state.matter, stale: true } }
+        : {}),
+    });
     persist();
   }
   function loadSaved(value, { sameText = false } = {}) {
@@ -221,6 +234,51 @@ export function createWorkspace() {
       }
     }
   }
+  // Write the brief from the conversation as it stands now, replacing any earlier one.
+  async function writeMatter() {
+    if (state.matterBusy || !state.sessionId) return;
+    const controller = new AbortController();
+    matterRequest = controller;
+    const startedAt = version;
+    update({ matterBusy: true, matterError: "" });
+    try {
+      const { matter } = await api(`/session/${state.sessionId}/matter`, {
+        body: { turns: state.turns },
+        signal: AbortSignal.any([
+          controller.signal,
+          AbortSignal.timeout(190000),
+        ]),
+      });
+      if (matterRequest !== controller) return;
+      update({
+        matter: {
+          text: matter,
+          created: Date.now(),
+          stale: version !== startedAt,
+        },
+      });
+      persist();
+    } catch (error) {
+      if (matterRequest === controller)
+        update({
+          matterError:
+            error.name === "TimeoutError"
+              ? "The matter took too long to write. Try again."
+              : error.message,
+        });
+    } finally {
+      if (matterRequest === controller) {
+        matterRequest = null;
+        update({ matterBusy: false });
+      }
+    }
+  }
+  function cancelMatter() {
+    const running = matterRequest;
+    matterRequest = null;
+    running?.abort();
+    update({ matterBusy: false, matterError: "" });
+  }
   // Upload picked photos (or frames from a video) so the next message can refer to them.
   async function attach(files) {
     if (!files.length || state.uploading) return;
@@ -340,6 +398,7 @@ export function createWorkspace() {
     confirmNewConversation() {
       stop();
       cancel();
+      cancelMatter();
       const previous = state.sessionId;
       version++;
       update({
@@ -354,6 +413,17 @@ export function createWorkspace() {
         api("/session/" + previous, { method: "DELETE" }).catch(() => {
           /* Unreachable sessions still expire after the retention period. */
         });
+    },
+    // Open the brief, writing it first if there is none yet.
+    openMatter() {
+      stop();
+      update({ page: "matter" });
+      if (!state.matter) writeMatter();
+    },
+    writeMatter,
+    editMatter(text) {
+      update({ matter: { ...state.matter, text } });
+      persist();
     },
     resume() {
       update({ page: "conversation" });
@@ -514,6 +584,7 @@ export function createWorkspace() {
         controller.abort();
         stop();
         cancel();
+        cancelMatter();
         disposed = true;
         window.removeEventListener("beforeunload", beforeUnload);
         window.removeEventListener("pagehide", stop);

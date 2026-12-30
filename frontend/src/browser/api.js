@@ -4,6 +4,8 @@
  * turn logic, so replies behave the same in both versions.
  */
 import policy from "../../../backend/features/conversation/reply-prompt.md?raw";
+import matterPolicy from "../../../backend/features/conversation/matter-prompt.md?raw";
+import { writeMatter } from "../../../backend/features/conversation/matter.js";
 import {
   MAX_FILES_PER_SESSION,
   replyTo,
@@ -95,6 +97,36 @@ const MESSAGES = {
     "Could not reach the model provider. Your text is retained; reconnect and retry.",
 };
 
+const modelOptions = (value, model, prompt, signal) => ({
+  policy: prompt,
+  model,
+  signal,
+  transport: (url, init) => fetch(url, init),
+  loadFile: (id) => value.files[id],
+});
+
+function readable(error, signal) {
+  if (signal?.aborted) return signal.reason;
+  console.warn("Model request failed:", error.code || error.name);
+  const failure = conversationFailure(error);
+  return new ApiError(
+    MESSAGES[failure.code] || failure.error,
+    503,
+    failure.code,
+  );
+}
+
+async function matter(value, { turns }, signal) {
+  try {
+    return await writeMatter(
+      turns,
+      modelOptions(value, modelConfig(), matterPolicy, signal),
+    );
+  } catch (error) {
+    throw readable(error, signal);
+  }
+}
+
 async function answer({ sessionId, requestId, turns }, signal) {
   const value = find(sessionId);
   // An identical retry returns the same answer, without a second model call.
@@ -107,22 +139,9 @@ async function answer({ sessionId, requestId, turns }, signal) {
   save(value);
   let result;
   try {
-    result = await replyTo(turns, {
-      policy,
-      model,
-      signal,
-      transport: (url, init) => fetch(url, init),
-      loadFile: (id) => value.files[id],
-    });
+    result = await replyTo(turns, modelOptions(value, model, policy, signal));
   } catch (error) {
-    if (signal?.aborted) throw signal.reason;
-    console.warn("Reply failed:", error.code || error.name);
-    const failure = conversationFailure(error);
-    throw new ApiError(
-      MESSAGES[failure.code] || failure.error,
-      503,
-      failure.code,
-    );
+    throw readable(error, signal);
   }
   const response = { ...result, revision };
   // Keep the reply only if the conversation was not changed or deleted meanwhile.
@@ -152,7 +171,8 @@ export async function api(
     save(session);
     return { sessionId: session.id, revision: 0 };
   }
-  const [, id, files] = path.match(/^\/session\/([^/]+)(\/files)?$/) || [];
+  const [, id, part] =
+    path.match(/^\/session\/([^/]+)(\/files|\/matter)?$/) || [];
   if (!id) throw new ApiError("Not found.", 404);
   if (method === "DELETE") {
     if (session?.id === id) session = null;
@@ -160,7 +180,8 @@ export async function api(
     return {};
   }
   const value = find(id);
-  if (files) {
+  if (part === "/matter") return matter(value, body, signal);
+  if (part === "/files") {
     if (Object.keys(value.files).length >= MAX_FILES_PER_SESSION)
       throw new ApiError(
         "This conversation already holds as many photos as it can.",

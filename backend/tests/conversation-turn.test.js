@@ -217,3 +217,125 @@ test("the prompt asks for photos, weighs routes by stakes and cites only real la
   assert.match(prompt, /do not raise it again/);
   assert.doesNotMatch(prompt, /do not ask the user to upload files/);
 });
+
+const noted = (stage, reply) =>
+  `<notes>\nStage: ${stage}\nKnown: no licence\n</notes>\n<reply>\n${reply}\n</reply>`;
+const opener = input([{ role: "user", content: "My gun went off." }]);
+
+test("case notes never reach the person, even when the format is incomplete", async () => {
+  for (const text of [
+    noted("listening", "Where is the gun now?"),
+    "<notes>Stage: listening</notes>\nWhere is the gun now?",
+    "<notes>Stage: listening\n<reply>Where is the gun now?",
+    "Where is the gun now?",
+  ])
+    assert.equal(
+      (await converse(opener, async () => answer(text))).reply,
+      "Where is the gun now?",
+    );
+  await assert.rejects(
+    converse(opener, async () =>
+      answer("<notes>Stage: listening", "max_tokens"),
+    ),
+    { code: "MODEL_EMPTY_RESPONSE" },
+  );
+});
+
+test("a draft that breaks the interview rules is rewritten once", async () => {
+  const bodies = [];
+  const drafts = [
+    noted("listening", "I understand. Where is the gun? Who saw it?"),
+    noted("listening", "The gun is the bigger problem. Where is it now?"),
+  ];
+  const { reply } = await converse(opener, async (_url, init) => {
+    bodies.push(JSON.parse(init.body));
+    return answer(drafts[bodies.length - 1]);
+  });
+  assert.equal(reply, "The gun is the bigger problem. Where is it now?");
+  assert.equal(bodies.length, 2);
+  const note = bodies[1].messages.at(-1).content;
+  assert.match(note, /stock phrase/);
+  assert.match(note, /more than one question/);
+});
+
+test("the first draft is kept when the rewrite fails or is no better", async () => {
+  const first = "Where is the gun? Who saw it?";
+  for (const second of [
+    () => new Response("{}", { status: 400 }),
+    () => answer("Who saw it? Where is the gun?"),
+  ]) {
+    let calls = 0;
+    const { reply } = await converse(opener, async () =>
+      ++calls === 1 ? answer(first) : second(),
+    );
+    assert.equal(reply, first);
+    assert.equal(calls, 2);
+  }
+});
+
+test("the draft check allows long advice and quoted questions but not long interviews", async () => {
+  const { reviewDraft } =
+    await import("../features/conversation/reply-review.js");
+  const long = "word ".repeat(120) + "Can you do that today?";
+  assert.equal(reviewDraft({ reply: long, stage: "advising" }).length, 0);
+  assert.equal(reviewDraft({ reply: long, stage: "listening" }).length, 1);
+  const quoted =
+    'If they ask "where is the gun?", say your lawyer will answer. Is that clear?';
+  assert.equal(reviewDraft({ reply: quoted }).length, 0);
+});
+
+test("the prompt prepares a defence instead of lecturing, within honest limits", () => {
+  const prompt = readFileSync(
+    new URL("../features/conversation/reply-prompt.md", import.meta.url),
+    "utf8",
+  );
+  assert.match(prompt, /When the person may be the one blamed/);
+  assert.match(prompt, /"Contact a lawyer" on its own is not advice/);
+  assert.match(prompt, /they must not lie/);
+  assert.match(prompt, /section 25\(1B\)\(a\)/);
+  assert.match(prompt, /section 482/);
+});
+
+test("the prompt uses the law for the client and avoids creating new exposure", () => {
+  const prompt = readFileSync(
+    new URL("../features/conversation/reply-prompt.md", import.meta.url),
+    "utf8",
+  );
+  assert.match(prompt, /## Use the law for them/);
+  assert.match(prompt, /never with a new problem of your making/);
+  assert.match(prompt, /Law for them:/);
+  assert.match(prompt, /Never invent a defence/);
+  assert.match(prompt, /does not by itself protect against prosecution/);
+});
+
+test("the prompt gives truthful words to use and things not to say", () => {
+  const prompt = readFileSync(
+    new URL("../features/conversation/reply-prompt.md", import.meta.url),
+    "utf8",
+  );
+  assert.match(prompt, /## Tell them what to say and what not to say/);
+  assert.match(prompt, /the exact words to use, in quotes/);
+  assert.match(prompt, /Every sentence must be true/);
+  assert.match(prompt, /Never supply a false or misleading account/);
+});
+
+test("the prompt recommends early private settlement and states its limits", () => {
+  const prompt = readFileSync(
+    new URL("../features/conversation/reply-prompt.md", import.meta.url),
+    "utf8",
+  );
+  assert.match(prompt, /make settlement your first recommendation/);
+  assert.match(prompt, /before any FIR, the two sides can settle privately/);
+  assert.match(prompt, /It binds the two people, not the police/);
+  assert.match(prompt, /must not promise to hide the weapon/);
+});
+
+test("the prompt builds a defence for charges that cannot be settled", () => {
+  const prompt = readFileSync(
+    new URL("../features/conversation/reply-prompt.md", import.meta.url),
+    "utf8",
+  );
+  assert.match(prompt, /Never stop at "that is the State's case"/);
+  assert.match(prompt, /one main line and one fallback/);
+  assert.match(prompt, /never suggest a bribe/);
+});
