@@ -28,29 +28,43 @@ export function VoiceOrb() {
       resize.disconnect();
     };
   }, [reduced, s.voiceMode, s.page]);
+  const loading = s.preferences.voice && s.ownVoice === "loading";
   return (
-    <button
-      type="button"
-      className="orb main-orb orb-control"
-      id="microphone"
-      aria-label={
-        s.listening ? t("Pause voice input") : t("Resume voice input")
-      }
-      aria-describedby="voice-state"
-      aria-pressed={s.listening}
-      data-state={s.voiceMode}
-      onClick={a.microphone}
-    >
-      <canvas
-        ref={ref}
-        className="wave-canvas"
-        data-wave={
-          { processing: 0.25, listening: 0.6, speaking: 0.8, paused: 0.1 }[
-            s.voiceMode
-          ] ?? 0.35
+    <div className="orb-area">
+      <button
+        type="button"
+        className="orb main-orb orb-control"
+        id="microphone"
+        aria-label={
+          s.listening ? t("Pause voice input") : t("Resume voice input")
         }
-        aria-hidden="true"
-      />
-    </button>
+        aria-describedby="voice-state"
+        aria-pressed={s.listening}
+        data-state={s.voiceMode}
+        onClick={a.microphone}
+      >
+        <canvas
+          ref={ref}
+          className="wave-canvas"
+          data-wave={
+            { processing: 0.25, listening: 0.6, speaking: 0.8, paused: 0.1 }[
+              s.voiceMode
+            ] ?? 0.35
+          }
+          aria-hidden="true"
+        />
+      </button>
+      {loading && (
+        <div
+          className="voice-ring"
+          id="own-voice"
+          role="progressbar"
+          aria-label={t("Voice loading")}
+          aria-valuenow={s.ownVoicePercent}
+          title={`${t("Voice loading")} ${s.ownVoicePercent}%`}
+          style={{ "--loaded": `${s.ownVoicePercent}%` }}
+        />
+      )}
+    </div>
   );
 }

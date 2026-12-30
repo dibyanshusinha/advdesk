@@ -609,7 +609,7 @@ try {
   assert.equal(languageBody.turns[0].content, "मेरा phone चोरी हो गया");
   const state = spoken.locator("#voice-state");
   // The reply waits for the English voice, then listening starts again.
-  await spoken.locator("#own-voice").getByText("Voice loading 25%").waitFor();
+  await spoken.getByRole("progressbar", { name: "Voice loading" }).waitFor();
   await state.filter({ hasText: "Tap to speak" }).waitFor();
   assert.equal(await spoken.locator("#interrupt").isVisible(), false);
   await spoken.waitForFunction(() => window.recognitions.length === 3);

@@ -16,7 +16,7 @@ export const HINDI = {
   "Are you an advocate?": "क्या आप वकील हैं?",
   "Log in or create your profile": "लॉग इन करें या प्रोफ़ाइल बनाएँ",
   // Conversation
-  "Voice loading {percent}%": "आवाज़ लोड हो रही है {percent}%",
+  "Voice loading": "आवाज़ लोड हो रही है",
   Interrupt: "बीच में बोलें",
   "Retry response": "जवाब फिर से माँगें",
   "Photos to send": "भेजने वाली फ़ोटो",

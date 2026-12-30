@@ -102,11 +102,26 @@ button:disabled {
   background: #fff;
 }
 
-.own-voice {
-  order: 2;
-  margin: 0 auto;
-  font-size: 13px;
-  text-align: center;
+.orb-area {
+  position: relative;
+  display: grid;
+  margin-bottom: 14px;
+  flex: none;
+  align-self: center;
+}
+
+.orb-area .orb {
+  margin: 0;
+}
+
+/* Fills around the orb while AdvDesk's own voice is downloaded. */
+.voice-ring {
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  background: conic-gradient(var(--blue) var(--loaded), var(--line) 0);
+  mask: radial-gradient(closest-side, #0000 calc(100% - 4px), #000 0);
+  pointer-events: none;
 }
 
 #language {

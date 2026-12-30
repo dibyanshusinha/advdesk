@@ -25,13 +25,6 @@ export function ConversationPage() {
       <p className="state" id="voice-state" role="status">
         {t(s.status)}
       </p>
-      {s.preferences.voice && s.ownVoice === "loading" && (
-        <p className="note own-voice" id="own-voice" role="status">
-          {t("Voice loading {percent}%", {
-            percent: s.ownVoicePercent,
-          })}
-        </p>
-      )}
       <button
         type="button"
         className="btn subtle interrupt"
