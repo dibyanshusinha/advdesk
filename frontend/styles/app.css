@@ -133,6 +133,10 @@ button:disabled {
   font-size: 18px;
 }
 
+#choose-language .note {
+  margin: 18px 0 0;
+}
+
 .language-card {
   display: block;
   width: 100%;
@@ -530,24 +534,20 @@ button:disabled {
 
 .turn.user {
   width: fit-content;
-  min-width: 240px;
   max-width: 85%;
   margin-left: auto;
-  padding: 6px 16px 12px;
+  padding: 6px 8px 6px 16px;
   background: var(--pale);
   border-radius: 12px 12px 2px 12px;
 }
 
-.turn > strong {
+.turn > p,
+.turn > .turn-photos {
   grid-column: 1;
-  align-self: center;
-  color: var(--muted);
-  font-size: 11px;
-  letter-spacing: 0.05em;
 }
 
 .turn > p {
-  grid-column: 1 / -1;
+  padding: 5px 0;
   font-size: 16px;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -559,6 +559,7 @@ button:disabled {
   grid-row: 1;
   grid-column: 2;
   align-items: center;
+  align-self: start;
 }
 
 .turn-control {

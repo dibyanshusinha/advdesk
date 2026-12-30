@@ -40,7 +40,7 @@ export function Chat() {
               className={"turn" + (turn.role === "user" ? " user" : "")}
               key={offset}
             >
-              <strong>
+              <strong className="unseen">
                 {turn.role === "user" ? t("YOU") : t("AdvDesk AI")}
               </strong>
               {turn.attachments?.length > 0 && (
