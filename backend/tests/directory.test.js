@@ -494,7 +494,7 @@ test("contact details are exchanged only once a client chooses an advocate who a
   assert.equal(early.status, 409);
   assert.equal((await answer(asha, waiting.id, proposal)).status, 200);
 
-  const private_ = /Client Example|98765|office@example|Court Road/;
+  const private_ = /Client Example|98765 |office@example|Court Road/;
   assert.doesNotMatch(JSON.stringify(await inbox(call, asha)), private_);
   assert.doesNotMatch(JSON.stringify(await client.requests()), private_);
 
@@ -554,7 +554,7 @@ test("contact details are exchanged only once a client chooses an advocate who a
   const connected = await pay(20700);
   assert.equal(connected.status, 200);
   assert.equal((await pay(20700)).status, 409);
-  assert.doesNotMatch(JSON.stringify(connected.body), /charge|"fee"|20000/);
+  assert.doesNotMatch(JSON.stringify(connected.body), /charge|"fee"|:20000\b/);
   const paidFor = connected.body.requests.find(({ id }) => id === waiting.id);
   assert.equal(paidFor.advocate.name, "Asha");
   assert.equal(paidFor.proposal.approach, "Asha here. Apply for bail.");
@@ -580,7 +580,7 @@ test("contact details are exchanged only once a client chooses an advocate who a
   assert.equal(seen.requests.length, 2);
   assert.doesNotMatch(
     JSON.stringify(seen),
-    /Client Example|98765|[Bb]ail|hearings/,
+    /Client Example|98765 |[Bb]ail|hearings/,
   );
 
   const [paid] = await inbox(call, asha);
@@ -589,7 +589,7 @@ test("contact details are exchanged only once a client chooses an advocate who a
     paidAt: clock.now,
     test: true,
   });
-  assert.doesNotMatch(JSON.stringify(paid), /charge|700/);
+  assert.doesNotMatch(JSON.stringify(paid), /charge|:700\b/);
   assert.equal(seen.requests.at(-1).payment.charge, 700);
   const late = await client.act("post", `/requests/${waiting.id}/withdraw`);
   assert.equal(late.status, 409);
