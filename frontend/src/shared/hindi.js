@@ -147,10 +147,12 @@ export const HINDI = {
     "ब्योरा लिखने में बहुत समय लगा। फिर से कोशिश करें।",
   "You have said more since this was written. Write it again to include it.":
     "इसके बाद आपने और बातें बताई हैं। उन्हें जोड़ने के लिए ब्योरा फिर से लिखवाएँ।",
-  "Your corrections are only in the English version. Update the other one before you send it.":
-    "आपके सुधार सिर्फ़ अंग्रेज़ी वाले ब्योरे में हैं। भेजने से पहले हिन्दी वाला भी अपडेट करें।",
-  "Your corrections are only in the Hindi version. Update the other one before you send it.":
-    "आपके सुधार सिर्फ़ हिन्दी वाले ब्योरे में हैं। भेजने से पहले अंग्रेज़ी वाला भी अपडेट करें।",
+  "Your corrections are only in the English version, so only that one is sent. Update the Hindi one to send both.":
+    "आपके सुधार सिर्फ़ अंग्रेज़ी वाले ब्योरे में हैं, इसलिए अभी सिर्फ़ वही भेजा जाएगा। दोनों भेजने के लिए हिन्दी वाला अपडेट करें।",
+  "Your corrections are only in the Hindi version, so only that one is sent. Update the English one to send both.":
+    "आपके सुधार सिर्फ़ हिन्दी वाले ब्योरे में हैं, इसलिए अभी सिर्फ़ वही भेजा जाएगा। दोनों भेजने के लिए अंग्रेज़ी वाला अपडेट करें।",
+  "Update the English version first. Advocates are found from it.":
+    "पहले अंग्रेज़ी वाला ब्योरा अपडेट करें। वकील उसी से ढूँढे जाते हैं।",
   "Compare the two versions. These figures may differ: {figures}.":
     "दोनों ब्योरे मिला लें। ये आँकड़े अलग हो सकते हैं: {figures}",
   "Check every line. Use Edit to correct anything wrong and fill in your name and phone.":

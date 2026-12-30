@@ -26,19 +26,23 @@ function statusOf({ matter, matterBusy, matterError }, t) {
     );
   if (matterBusy)
     return t("Making the Hindi version say the same. This can take a minute.");
-  if (matterError) return t(matterError);
+  // An error must not hide that the two versions disagree.
+  const differ =
+    matter?.corrected &&
+    matter.hindi &&
+    (matter.corrected === "hindi"
+      ? t(
+          "Your corrections are only in the Hindi version, so only that one is sent. Update the English one to send both.",
+        )
+      : t(
+          "Your corrections are only in the English version, so only that one is sent. Update the Hindi one to send both.",
+        ));
+  if (matterError) return [t(matterError), differ].filter(Boolean).join(" ");
   if (matter?.stale)
     return t(
       "You have said more since this was written. Write it again to include it.",
     );
-  if (matter?.corrected && matter.hindi)
-    return matter.corrected === "hindi"
-      ? t(
-          "Your corrections are only in the Hindi version. Update the other one before you send it.",
-        )
-      : t(
-          "Your corrections are only in the English version. Update the other one before you send it.",
-        );
+  if (differ) return differ;
   if (matter?.missing?.length)
     return t("Compare the two versions. These figures may differ: {figures}.", {
       figures: matter.missing.join(", "),
@@ -65,11 +69,17 @@ export function MatterPage() {
   const outOfStep = matter && (!matter.hindi || matter.corrected);
   // Without a summary there is no short version to send.
   const sendFull = full || !short;
-  // Both versions go to the advocate, English first.
+  // Both versions go to the advocate, English first, but never one that a correction
+  // has not reached yet.
+  const only = matter?.hindi && matter.corrected;
   const bodies = [
-    { text: sendFull ? matter?.text : short },
-    { text: sendFull ? matter?.hindi : shortHindi, lang: "hi" },
-  ].filter(({ text }) => text);
+    { id: "english", text: sendFull ? matter?.text : short },
+    {
+      id: "hindi",
+      text: sendFull ? matter?.hindi : shortHindi,
+      lang: "hi",
+    },
+  ].filter(({ id, text }) => text && (!only || only === id));
   const allPhotos = s.turns.flatMap((turn) => turn.attachments || []);
   const photos = sendFull ? allPhotos : [];
   const date = (locale) =>
@@ -173,18 +183,26 @@ export function MatterPage() {
                       "See the advocates near you who take this kind of case, and ask up to 3 for a private proposal. They see only an anonymous summary, which you check first. Your matter is not sent.",
                     )}
                   </p>
-                  <a
-                    className="btn primary"
-                    id="matter-advocates"
-                    href={advocateLink(DIRECTORY, matter.text)}
-                  >
-                    {t("Choose an advocate")}
-                  </a>
+                  {only === "hindi" ? (
+                    <p className="note">
+                      {t(
+                        "Update the English version first. Advocates are found from it.",
+                      )}
+                    </p>
+                  ) : (
+                    <a
+                      className="btn primary"
+                      id="matter-advocates"
+                      href={advocateLink(DIRECTORY, matter.text)}
+                    >
+                      {t("Choose an advocate")}
+                    </a>
+                  )}
                 </div>
               )}
               <div>
                 <h2>{t("Send it to your advocate")}</h2>
-                {matter.hindi && (
+                {bodies.length > 1 && (
                   <p className="note">
                     {t("It goes in English and in Hindi, together.")}
                   </p>
@@ -322,11 +340,11 @@ export function MatterPage() {
       {matter && s.page === "matter" && (
         <article className="matter-print" aria-hidden="true">
           {bodies.map((body) => (
-            <div key={body.lang || "en"} className="matter-version-print">
+            <div key={body.id} className="matter-version-print">
               <p className="matter-cover" lang={body.lang}>
                 {cover(body.lang)}
               </p>
-              <MatterDocument {...body} />
+              <MatterDocument text={body.text} lang={body.lang} />
             </div>
           ))}
           {photos.map((id, i) => (

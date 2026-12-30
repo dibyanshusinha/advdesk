@@ -27,13 +27,17 @@ app.locals.prepareMatter = async ({ turns }) => ({
   matter: `MATTER\nUnpaid delivery\n\nCLIENT\nName: To be filled in\n\nWHAT HAPPENED\n- ${turns.length} messages\n\nADVOCATE NEEDED\nPractice: Job and labour\nCity: Ranchi\nState: Jharkhand\nRequest: Help is needed with unpaid wages.`,
 });
 // Stands in for the model: the fixed words change language, the rest is marked.
-app.locals.translateMatter = async ({ text, to }) => ({
-  matter:
-    to === "hindi"
-      ? hindiLabels(englishLabels(text)).replace("Unpaid", "बकाया")
-      : englishLabels(text).replace("बकाया", "Unpaid"),
-  missing: [],
-});
+let failTranslation = false;
+app.locals.translateMatter = async ({ text, to }) => {
+  if (failTranslation) throw new Error("Fictional translation failure");
+  return {
+    matter:
+      to === "hindi"
+        ? hindiLabels(englishLabels(text)).replace("Unpaid", "बकाया")
+        : englishLabels(text).replace("बकाया", "Unpaid"),
+    missing: [],
+  };
+};
 const server = await new Promise((resolve) => {
   const value = app.listen(3019, "127.0.0.1", () => resolve(value));
 });
@@ -266,8 +270,25 @@ try {
   await brief.fill(
     (await brief.inputValue()).replace("Asha Kumari", "Asha Kumari Devi"),
   );
+  // If the other version cannot be updated, the outdated one is not sent.
+  failTranslation = true;
   await page.locator("#matter-edit").click();
+  await page
+    .locator("#matter-status")
+    .filter({ hasText: "only that one is sent" })
+    .waitFor();
+  assert.equal(
+    await page.locator(".matter-print .matter-version-print").count(),
+    1,
+  );
+  assert.equal(await page.locator("#matter-advocates").count(), 0);
+  failTranslation = false;
+  await page.locator("#matter-match").click();
   await matched();
+  assert.equal(
+    await page.locator(".matter-print .matter-version-print").count(),
+    2,
+  );
   await version("English");
   assert.match(
     await document.innerText(),
