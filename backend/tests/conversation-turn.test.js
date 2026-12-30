@@ -329,3 +329,13 @@ test("the prompt recommends early private settlement and states its limits", () 
   assert.match(prompt, /It binds the two people, not the police/);
   assert.match(prompt, /must not promise to hide the weapon/);
 });
+
+test("the prompt builds a defence for charges that cannot be settled", () => {
+  const prompt = readFileSync(
+    new URL("../features/conversation/reply-prompt.md", import.meta.url),
+    "utf8",
+  );
+  assert.match(prompt, /Never stop at "that is the State's case"/);
+  assert.match(prompt, /one main line and one fallback/);
+  assert.match(prompt, /never suggest a bribe/);
+});
