@@ -226,10 +226,15 @@ try {
   // the conversation has moved on.
   const brief = page.locator("#matter-text");
   await page.locator("#open-matter").click();
-  await brief.waitFor();
+  const document = page.locator(".matter-screen .matter-document");
+  await document.getByRole("heading", { name: "WHAT HAPPENED" }).waitFor();
+  assert.equal(await document.locator("mark").textContent(), "To be filled in");
+  await page.locator("#matter-edit").click();
   await brief.fill(
     (await brief.inputValue()).replace("To be filled in", "Asha Kumari"),
   );
+  await page.locator("#matter-edit").click();
+  assert.match(await document.innerText(), /Name: Asha Kumari/);
   // Only the finished matter leads to advocates, and only four details go along.
   const link = new URL(
     await page.locator("#matter-advocates").getAttribute("href"),
@@ -264,7 +269,7 @@ try {
   await page.emulateMedia({ media: "screen" });
   await page.reload();
   await page.locator("#open-matter").click();
-  assert.match(await brief.inputValue(), /Asha Kumari/);
+  assert.match(await document.innerText(), /Asha Kumari/);
   await page.locator("#back").click();
   assert.equal((await send("They called me again.")).status(), 200);
   await page.locator("#open-matter").click();
@@ -277,7 +282,7 @@ try {
     .locator("#matter-status")
     .filter({ hasText: "Check every" })
     .waitFor();
-  assert.doesNotMatch(await brief.inputValue(), /Asha Kumari/);
+  assert.doesNotMatch(await document.innerText(), /Asha Kumari/);
   await page.locator("#matter-back").click();
   // Starting a new conversation asks first, then deletes the old one on the server.
   const previousId = await page.evaluate(

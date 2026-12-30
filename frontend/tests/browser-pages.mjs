@@ -238,7 +238,7 @@ try {
 
   // The matter brief is written in the page, from the transcript and its photo.
   await page.locator("#open-matter").click();
-  await page.locator("#matter-text").waitFor();
+  await page.locator(".matter-screen .matter-document").waitFor();
   // This build has no directory server, so it offers no advocates.
   assert.equal(await page.locator("#matter-advocates").count(), 0);
   const brief = requests[5].body;

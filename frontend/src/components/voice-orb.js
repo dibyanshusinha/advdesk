@@ -18,14 +18,14 @@ export function draw(canvas, time) {
   if (!ctx) return;
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  ctx.globalCompositeOperation = "screen";
+  ctx.globalCompositeOperation = "multiply";
   const mode = canvas.closest(".orb-control").dataset.state;
   const active =
     mode === "processing" || mode === "listening" || mode === "speaking";
   const wave = Number(canvas.dataset.wave ?? 0.35);
   const colors = active
-    ? ["#ab9aff", "#5f81ff", "#ac57ff", "#e1b7ff"]
-    : ["#b9cbe8", "#7898c8", "#9992c5", "#d7e1f0"];
+    ? ["#2355c4", "#4f7fe6", "#1b9aa8", "#8fb0f5"]
+    : ["#5f82cf", "#8aa5df", "#7fb6c4", "#b4c7ee"];
   colors.forEach((color, j) => {
     const speed =
       mode === "paused"
@@ -52,17 +52,7 @@ export function draw(canvas, time) {
     }
     ctx.strokeStyle = color;
     ctx.lineWidth = j === 0 ? 2.2 : 1.35;
-    ctx.shadowBlur = active ? 10 : 5;
-    ctx.shadowColor = color;
     ctx.stroke();
   });
-  const glow = ctx.createLinearGradient(0, 0, w, 0);
-  glow.addColorStop(0, "#ffffff00");
-  glow.addColorStop(0.3, active ? "#c8c0ff" : "#b9cbe8");
-  glow.addColorStop(0.5, active ? "#ffffff" : "#e2eaf4");
-  glow.addColorStop(0.7, active ? "#756aff" : "#7898c8");
-  glow.addColorStop(1, "#ffffff00");
-  ctx.fillStyle = glow;
-  ctx.fillRect(9, h / 2 - 1, w - 18, 2);
   ctx.globalCompositeOperation = "source-over";
 }
