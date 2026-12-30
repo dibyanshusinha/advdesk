@@ -1,9 +1,10 @@
-/** Conversation-only application shell: home, chat and the dialogs chat needs. */
+/** Conversation-only application shell: home, chat, the matter brief and the dialogs chat needs. */
 import { useEffect } from "react";
 import { useWorkspace } from "./workspace-context.jsx";
 import { Toolbar } from "../components/Toolbar.jsx";
 import { WorkspaceDialogs } from "../components/WorkspaceDialogs.jsx";
 import { HomePage } from "../pages/HomePage.jsx";
+import { MatterPage } from "../pages/MatterPage.jsx";
 import { ConversationPage } from "../pages/ConversationPage.jsx";
 export function App() {
   const { state: s } = useWorkspace();
@@ -16,6 +17,7 @@ export function App() {
       <Toolbar />
       <HomePage />
       <ConversationPage key={s.currentWorkingId} />
+      <MatterPage />
       <WorkspaceDialogs key={s.dialog || "closed"} />
     </main>
   );

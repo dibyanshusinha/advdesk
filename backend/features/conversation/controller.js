@@ -13,7 +13,9 @@ import {
   conversationInput,
   CONVERSATION_VERSION,
   MAX_FILES_PER_SESSION,
+  prepareMatter,
 } from "./conversation.js";
+import { matterInput } from "./matter.js";
 import { visionEnabled } from "./model-config.js";
 import { conversationFailure } from "./errors.js";
 
@@ -61,6 +63,7 @@ export function createConversationController(app) {
   // one lock. Idle entries are dropped by the pruning timer.
   const sessions = new Map();
   app.locals.converse = converse;
+  app.locals.prepareMatter = prepareMatter;
   const store = (app.locals.sessionStore = createSessionStore());
   const days = retentionDays();
   // Expiry slides forward on every save, so an active conversation never expires mid-use.
@@ -151,6 +154,46 @@ export function createConversationController(app) {
         .send(file.buffer);
     } catch (error) {
       res.status(error.status || 500).json({ error: error.message });
+    }
+  });
+
+  // Write a matter brief from the conversation. It is returned, not stored: the
+  // browser keeps it with the person's own corrections.
+  router.post("/session/:id/matter", async (req, res) => {
+    const cancellation = new AbortController();
+    res.on("close", () => cancellation.abort());
+    try {
+      const value = session(req.params.id);
+      const parsed = matterInput.safeParse(req.body);
+      if (!parsed.success)
+        throw httpError(400, "This conversation could not be read.");
+      const { turns } = parsed.data;
+      const known = new Set(value.replyHashes);
+      if (
+        turns.some(
+          (t) => t.role === "assistant" && !known.has(sha256(t.content)),
+        )
+      )
+        throw httpError(
+          400,
+          "The conversation contains an assistant reply this app did not write.",
+          { code: "UNKNOWN_REPLY" },
+        );
+      const { matter } = await app.locals.prepareMatter(
+        { turns },
+        fetch,
+        (id) => store.getFile(value.id, id),
+        cancellation.signal,
+      );
+      if (!res.destroyed) res.json({ matter });
+    } catch (error) {
+      if (res.destroyed) return;
+      if (error.status)
+        return res
+          .status(error.status)
+          .json({ error: error.message, code: error.code });
+      console.error("Matter brief failed:", error.code || error.name);
+      res.status(503).json(conversationFailure(error));
     }
   });
 

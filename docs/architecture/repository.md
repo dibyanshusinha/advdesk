@@ -1,6 +1,6 @@
 # Conversation application architecture
 
-AdvDesk currently provides typed and voice conversations only. Historical intake, evidence, review and saved-matter features have been removed from the running app.
+AdvDesk currently provides typed and voice conversations only. It can write the conversation up as a matter brief for an advocate. Historical intake, evidence, review and saved-matter features have been removed from the running app.
 
 ## Reading the code
 
@@ -20,6 +20,7 @@ Follow one typed message in this order:
 | --- | --- |
 | `reply-prompt.md` | How the assistant talks and helps. |
 | `reply-review.js` | Separates case notes from the reply and checks the draft. |
+| `matter-prompt.md`, `matter.js` | The matter brief for an advocate, written on request from the whole conversation. Returned by `POST /session/:id/matter` and not stored on the server. |
 | `conversation.js` | Input bounds and one model response. |
 | `controller.js` | HTTP sessions, revisions, retries, superseding, deletion and persistence. |
 | `model-config.js`, `model-provider.js` | Backend-only provider, model and credentials; Claude and OpenAI-compatible adapters; failure classification. |

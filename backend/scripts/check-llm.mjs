@@ -3,11 +3,15 @@
  * `node backend/scripts/check-llm.mjs --interview` also prints the reply to a
  * fictional bike-collision opener, to eyeball the advocate interview style.
  * `--replay [name]` prints the model's own next reply after every answer in a
- * fictional interview from sample-interviews.js, to compare prompts or models.
+ * fictional interview from sample-interviews.js, to compare prompts or models,
+ * and then the matter brief.
  */
 import "../config/environment.js";
 import { randomUUID } from "node:crypto";
-import { converse } from "../features/conversation/conversation.js";
+import {
+  converse,
+  prepareMatter,
+} from "../features/conversation/conversation.js";
 import { SAMPLES } from "./sample-interviews.js";
 const replayAt = process.argv.indexOf("--replay");
 const interview = process.argv.includes("--interview");
@@ -35,6 +39,8 @@ async function replay(name) {
     const { reply } = await send(turns);
     console.log(`Asked: ${question}\nUser: ${answer}\nAdvDesk: ${reply}\n`);
   }
+  const { matter } = await prepareMatter({ turns });
+  console.log(`Matter for the advocate:\n\n${matter}`);
 }
 try {
   if (replayAt >= 0) await replay(process.argv[replayAt + 1] || "firearm");

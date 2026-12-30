@@ -1940,3 +1940,86 @@ body.reduce-motion * {
   width: 20px;
   height: 20px;
 }
+
+.matter-screen {
+  display: grid;
+  gap: 14px;
+  padding-top: 20px;
+}
+
+.matter-screen h1 {
+  margin: 0;
+}
+
+#matter-text {
+  width: 100%;
+  height: 52dvh;
+  min-height: 260px;
+  padding: 14px;
+  border: 1px solid #ffffff1f;
+  border-radius: 12px;
+  background: #1b2230;
+  color: #f2f3f5;
+  font-size: 16px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.matter-warning {
+  padding: 10px 14px;
+  border-left: 3px solid #d9a54a;
+  color: #e6d3a8;
+}
+
+.matter-screen .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.matter-print {
+  display: none;
+}
+
+/* "Save as PDF" prints the brief and photos alone, black on white. */
+@media print {
+  body:has(.matter-print) {
+    padding: 0;
+    background: #fff;
+  }
+
+  .app:has(.matter-print) {
+    width: 100%;
+    max-width: none;
+    padding: 0;
+    overflow: visible;
+    background: #fff;
+  }
+
+  .app:has(.matter-print) > :not(.matter),
+  .app:has(.matter-print) .matter-screen {
+    display: none !important;
+  }
+
+  .matter-print {
+    display: block;
+    color: #000;
+    font-size: 11pt;
+    line-height: 1.5;
+  }
+
+  .matter-print-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .matter-print figure {
+    margin: 16pt 0 0;
+    break-inside: avoid;
+  }
+
+  .matter-print img {
+    max-width: 100%;
+    max-height: 18cm;
+  }
+}
