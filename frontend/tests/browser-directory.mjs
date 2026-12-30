@@ -116,7 +116,9 @@ try {
   await client.getByRole("heading", { name: "Check two things" }).waitFor();
   await client.getByLabel("City").fill("Khunti, Jharkhand");
   await client.getByRole("button", { name: "Show advocates" }).click();
-  await client.getByRole("heading", { name: /^Advocate \d+$/ }).waitFor();
+  await client
+    .getByRole("heading", { name: /^Advocate A\. E\. \(no\. \d+\)$/ })
+    .waitFor();
   await client.getByText(/\d+ km away/).waitFor();
   assert.equal(await client.getByText("98765").count(), 0);
   await shoot(client, "6-list");

@@ -16,7 +16,11 @@ import {
 } from "../../frontend/src/shared/advocate-link.js";
 import { shuffled, suggest, whoFits } from "../features/directory/matching.js";
 import { isAvoided } from "../features/directory/avoid.js";
-import { PRACTICES, yearsSince } from "../features/directory/profile.js";
+import {
+  PRACTICES,
+  initials,
+  yearsSince,
+} from "../features/directory/profile.js";
 
 const { createDirectoryApp, directoryConfig } =
   await import("../directory-app.js");
@@ -141,11 +145,22 @@ test("a profile is shown only after the administrator verifies it", async (t) =>
   assert.equal((await search())[0].name, "Asha Example");
   const found = await call("post", "/search", { body: ranchi });
   const [shown] = [...found.body.suggested, ...found.body.others];
+  assert.equal(shown.initials, "A. E.");
+  assert.equal(initials("Adv. Ravi Kumar sharma"), "R. S.");
+  assert.equal(initials("Advaita"), "A.");
   assert.deepEqual(shown.near, { city: "Ranchi, Jharkhand", km: 0 });
   // Neither who it is, contact details, the private sign-in email nor any order or popularity signal is published.
   assert.deepEqual(
     Object.keys(shown).sort(),
-    ["checkedOn", "id", "near", "practices", "qualifications", "years"].sort(),
+    [
+      "checkedOn",
+      "id",
+      "initials",
+      "near",
+      "practices",
+      "qualifications",
+      "years",
+    ].sort(),
   );
   assert.ok(!JSON.stringify(shown).includes("asha@example.test"));
 });

@@ -10,7 +10,7 @@ export function AdvocateCard({ advocate: a, practice, open, actions }) {
   const areas = [practice, ...a.practices.filter((name) => name !== practice)];
   return (
     <article className="card advocate">
-      <Avatar name={a.name} />
+      <Avatar initials={a.initials} />
       <div className="about">
         <h2>{title(a)}</h2>
         <p>{experience(a)}</p>
@@ -41,7 +41,7 @@ export function AdvocateProfile({ advocate: a, actions, back }) {
       </button>
       <article className="profile">
         <div className="card advocate">
-          <Avatar name={a.name} />
+          <Avatar initials={a.initials} />
           <div className="about">
             <h1>{title(a)}</h1>
             <p>{experience(a)}</p>
@@ -121,34 +121,20 @@ const experience = ({ years }) =>
     ? "Advocate, enrolled this past year"
     : `Advocate, enrolled ${years} ${years === 1 ? "year" : "years"} ago`;
 
-/** Clients learn an advocate's name only once they are connected. */
-export const title = ({ name, id }) => name || `Advocate ${id}`;
+/** Clients learn an advocate's name only once they are connected. Initials can repeat. */
+export const title = ({ name, initials, id }) =>
+  name || `Advocate ${initials} (no. ${id})`;
 
-const PERSON = "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0";
-function Avatar({ name }) {
-  if (!name)
-    return (
-      <div className="avatar" aria-hidden="true">
-        <Icon path={PERSON} />
-      </div>
-    );
-  const words = name
-    .replace(/^(adv|advocate|mr|mrs|ms|dr)\.? /i, "")
-    .split(" ");
-  const initials = [words[0], words.length > 1 ? words.at(-1) : ""]
-    .map((word) => [...word][0] || "")
-    .join("");
-  return (
-    <div className="avatar" aria-hidden="true">
-      {initials.toUpperCase()}
-    </div>
-  );
-}
+const Avatar = ({ initials }) => (
+  <div className="avatar" aria-hidden="true">
+    {initials.replace(/[. ]/g, "")}
+  </div>
+);
 
 /** Who a request went to, in short. */
 export const AdvocateFacts = ({ advocate: a }) => (
   <div className="facts">
-    <Avatar name={a.name} />
+    <Avatar initials={a.initials} />
     <div>
       <h2>{title(a)}</h2>
       <p>{experience(a)}</p>

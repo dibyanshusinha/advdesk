@@ -1,6 +1,6 @@
 /**
  * Advocates a client names who must never get their request, such as their present one or
- * the other side's. Clients see advocates only as numbers, so a match is not reported:
+ * the other side's. Clients see advocates only by their initials, so a match is not reported:
  * the request is held back and ends like one that nobody answered. The form says so.
  */
 import { z } from "zod";

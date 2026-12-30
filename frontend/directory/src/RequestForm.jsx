@@ -102,7 +102,7 @@ export function RequestForm({
           <small>
             For example your present advocate or the other side&apos;s. Full
             names are enough, one on each line. Names found in your matter are
-            filled in; please check them. You see advocates only as numbers, so
+            filled in; please check them. You see advocates only by initials, so
             if you ask one of these by chance, we do not send it and it shows as
             not answered.
           </small>

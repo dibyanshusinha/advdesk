@@ -135,14 +135,28 @@ export const contactDetails = ({ phone, email, address }) => ({
   email,
   address,
 });
-/** What a client sees before they are connected: nothing that says who the advocate is. */
-export const anonymousProfile = ({ qualifications, practices }) => ({
+/** First letters of the first and last name: "Adv. Ravi Kumar Sharma" is "R. S.". */
+export function initials(name) {
+  const words = name
+    .replace(/^(adv|advocate|mr|mrs|ms|dr|shri|smt)\b\.?\s*/i, "")
+    .split(/[\s.]+/)
+    .filter(Boolean);
+  const ends = words.length > 1 ? [words[0], words.at(-1)] : words;
+  return ends.map((word) => `${[...word][0].toUpperCase()}.`).join(" ");
+}
+/**
+ * What a client sees before they are connected. The initials let them recognise someone
+ * who may be on the other side; nothing else says who the advocate is.
+ */
+export const anonymousProfile = ({ name, qualifications, practices }) => ({
+  initials: initials(name),
   qualifications,
   practices,
 });
 /** Who the advocate is: for the administrator and for clients connected with them. */
 export const publicProfile = (profile) => ({
   name: profile.name,
+  initials: initials(profile.name),
   enrolmentNumber: profile.enrolmentNumber,
   enrolmentDate: profile.enrolmentDate,
   council: profile.council,
