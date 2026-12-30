@@ -45,7 +45,7 @@ export function ConversationPage() {
         onClick={a.microphone}
         hidden={s.voiceMode !== "speaking"}
       >
-        Interrupt
+        {s.voiceWaiting ? "Tap to talk" : "Interrupt"}
       </button>
       <Chat />
       <div className="composer-area">

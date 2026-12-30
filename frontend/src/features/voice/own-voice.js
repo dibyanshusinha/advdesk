@@ -53,14 +53,19 @@ const keptFlag = (name) => `advdesk-own-voice-${name}`;
 
 let context,
   requests = 0,
+  wanted = "latin",
   current = null;
 // Per model: { worker, state } with state loading, ready or unavailable.
 const engines = {};
 const listeners = new Set();
 
-const publish = (value) => {
+/** Tell the page about the model being waited for, or else the chosen language's. */
+function publish() {
+  const engine =
+    current?.engine?.state === "loading" ? current.engine : engines[wanted];
+  const value = { state: engine?.state ?? "off", percent: engine?.percent };
   for (const listener of listeners) listener(value);
-};
+}
 /** Follow a download: { state, percent }. */
 export const onOwnVoice = (listener) => listeners.add(listener);
 
@@ -76,7 +81,7 @@ export function allowSound() {
 
 /** Load what an earlier visit already downloaded for this language. */
 export function loadKeptVoice(language) {
-  const name = language === "hindi" ? "hindi" : "latin";
+  const name = (wanted = language === "hindi" ? "hindi" : "latin");
   try {
     if (localStorage.getItem(keptFlag(name)) === MODELS[name].url) load(name);
   } catch {
@@ -84,9 +89,18 @@ export function loadKeptVoice(language) {
   }
 }
 
-/** Start getting the voice ready for a language, or for the script of a text. */
-export const loadOwnVoice = (language) =>
-  load(language === "hindi" ? "hindi" : "latin");
+/** Get the voice ready for a language, dropping another's unfinished download. */
+export function loadOwnVoice(language) {
+  wanted = language === "hindi" ? "hindi" : "latin";
+  for (const [name, engine] of Object.entries(engines)) {
+    if (name === wanted || engine.state !== "loading") continue;
+    if (current?.engine === engine) continue;
+    engine.worker.terminate();
+    delete engines[name];
+  }
+  load(wanted);
+  publish();
+}
 
 function load(name) {
   if (
@@ -100,26 +114,26 @@ function load(name) {
     return;
   const model = MODELS[name];
   const base = new URL("voice/", document.baseURI);
-  const engine = (engines[name] = { state: "loading" });
-  publish({ state: "loading", percent: 0 });
+  const engine = (engines[name] = { state: "loading", percent: 0 });
+  publish();
   const fail = () => {
     engine.worker?.terminate();
     // The next reply tries again.
     delete engines[name];
-    publish({ state: "unavailable" });
     if (current?.engine === engine) current.fail();
+    publish();
   };
   engine.worker = new Worker(new URL("worker.js", base));
   engine.worker.onerror = fail;
-  let percent = 0;
   engine.worker.onmessage = ({ data }) => {
     if (data.type === "progress") {
       const next = Math.min(99, Math.floor((data.loaded / data.total) * 100));
-      if (next !== percent)
-        publish({ state: "loading", percent: (percent = next) });
+      if (next === engine.percent) return;
+      engine.percent = next;
+      publish();
     } else if (data.type === "ready") {
       engine.state = "ready";
-      publish({ state: "ready" });
+      publish();
       if (current?.engine === engine) current.begin();
       try {
         localStorage.setItem(keptFlag(name), model.url);
@@ -157,7 +171,9 @@ export function speakWithOwnVoice(text, { waiting, started, done, failed }) {
   const end = () => {
     over = true;
     clearTimeout(patience);
-    if (current === request) current = null;
+    if (current !== request) return;
+    current = null;
+    publish();
   };
   const stop = () => {
     if (over) return;
@@ -245,7 +261,10 @@ export function speakWithOwnVoice(text, { waiting, started, done, failed }) {
     request.engine = engines[name];
     if (!request.engine) return fail();
     if (request.engine.state === "ready") request.begin();
-    else waiting();
+    else {
+      publish();
+      waiting();
+    }
   }
   current = request;
   allowSound();

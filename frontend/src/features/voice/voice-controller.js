@@ -26,7 +26,11 @@ export function createVoiceController({ get, update, add, respond }) {
     generation = 0,
     stopSound = null;
   const mode = (voiceMode, status) =>
-    update({ voiceMode, ...(status ? { status } : {}) });
+    update({
+      voiceMode,
+      voiceWaiting: false,
+      ...(status ? { status } : {}),
+    });
   function silence() {
     generation++;
     stopSound?.();
@@ -76,9 +80,10 @@ export function createVoiceController({ get, update, add, respond }) {
     stopSound = speakWithOwnVoice(text, {
       waiting: () =>
         update({
+          voiceWaiting: true,
           status: "Voice is getting ready · Read below or tap to talk",
         }),
-      started: () => update({ status: "AdvDesk is speaking" }),
+      started: () => mode("speaking", "AdvDesk is speaking"),
       done,
       failed: (heard) =>
         unavailable(
@@ -183,11 +188,15 @@ export function createVoiceController({ get, update, add, respond }) {
       mode("paused", "Could not start voice input. You can type instead.");
     }
   }
-  /** From a tap: allow sound, and get AdvDesk's own voice ready if replies are spoken. */
-  function prepare() {
+  /**
+   * From a tap: allow sound, and get AdvDesk's own voice ready if replies are spoken.
+   * The language is chosen in the consent box, so nothing is downloaded before that
+   * unless a message is sent.
+   */
+  function prepare(download = get().voiceConsent) {
     if (!get().preferences.voice) return;
     allowSound();
-    loadOwnVoice(get().preferences.language);
+    if (download) loadOwnVoice(get().preferences.language);
   }
   onOwnVoice(({ state, percent }) =>
     update({ ownVoice: state, ownVoicePercent: percent ?? 0 }),
@@ -196,10 +205,7 @@ export function createVoiceController({ get, update, add, respond }) {
   return {
     prepare,
     stop,
-    speak(text) {
-      prepare();
-      speak(text);
-    },
+    speak,
     finishResponse,
     toggle() {
       prepare();
@@ -218,8 +224,8 @@ export function createVoiceController({ get, update, add, respond }) {
       } else start();
     },
     allow() {
-      prepare();
       update({ voiceConsent: true, dialog: null });
+      prepare();
       try {
         localStorage.setItem("advdesk-voice-consent", "true");
       } catch {
@@ -229,7 +235,7 @@ export function createVoiceController({ get, update, add, respond }) {
       speak(languageOf(get().preferences.language).intro);
     },
     beginResponse() {
-      prepare();
+      prepare(true);
       clearTimeout(turnTimer);
       clearTimeout(restart);
       pendingVoiceTurn = false;

@@ -440,10 +440,12 @@ try {
   );
   await languageContext.addInitScript(() => {
     window.recognitions = [];
+    window.downloads = [];
     // Keep what the stand-in voice is asked to say.
     const said = [];
     const post = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (message, ...rest) {
+      if (message.type === "load") window.downloads.push(message.bundle.url);
       if (message.type === "speak") {
         said.push(message.text);
         localStorage.setItem("test-said", JSON.stringify(said));
@@ -492,7 +494,10 @@ try {
     await spoken.screenshot({
       path: `${process.env.ADVDESK_SCREENSHOTS}/voice-consent.png`,
     });
+  // Nothing is downloaded until the language is settled.
+  assert.deepEqual(await spoken.evaluate(() => window.downloads), []);
   await spoken.locator("#consent-start").click();
+  assert.equal(await spoken.evaluate(() => window.downloads.length), 1);
   // The greeting is read in Hinglish, then listening starts by itself.
   await spoken.waitForFunction(() => window.recognitions.length === 1);
   // Changing the language while listening keeps what was already said.
@@ -522,6 +527,7 @@ try {
   // Hindi script has its own model, so playing it waits for that one.
   await spoken.getByLabel("Play message").nth(1).click();
   await state.filter({ hasText: "Voice is getting ready" }).waitFor();
+  assert.equal(await spoken.locator("#interrupt").innerText(), "Tap to talk");
   await state.filter({ hasText: "AdvDesk is speaking" }).waitFor();
   await state.filter({ hasText: "Your turn" }).waitFor();
   // Everything was said by the own voice, the greeting from its clip.

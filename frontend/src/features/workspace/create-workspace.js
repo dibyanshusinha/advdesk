@@ -52,6 +52,7 @@ export function createWorkspace() {
     // AdvDesk's own voice: off, loading, ready or unavailable.
     ownVoice: "off",
     ownVoicePercent: 0,
+    voiceWaiting: false,
     uploading: false,
     sendAnswer: false,
     dialog: null,
