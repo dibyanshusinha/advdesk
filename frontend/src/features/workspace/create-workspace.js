@@ -45,7 +45,7 @@ export function createWorkspace() {
       language: defaultLanguage(),
       ...preferences,
     },
-    status: "Tap the orb to speak or type below",
+    status: "Tap to speak",
     voiceMode: "ready",
     listening: false,
     liveTranscript: "",
@@ -136,7 +136,7 @@ export function createWorkspace() {
       retry: unanswered,
       status: unanswered
         ? "No reply was received. Retry to get one."
-        : "Your turn · Speak or type",
+        : "Tap to speak",
       voiceMode: "paused",
     });
     persist();
@@ -460,7 +460,7 @@ export function createWorkspace() {
         page: "conversation",
         retry: false,
         dialog: "language",
-        status: "Tap the orb to speak or type below",
+        status: "Tap to speak",
       });
       persist();
       if (previous)

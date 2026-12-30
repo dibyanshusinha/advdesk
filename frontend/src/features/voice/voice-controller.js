@@ -51,15 +51,15 @@ export function createVoiceController({ get, update, add, respond }) {
     pendingVoiceTurn = false;
     pendingSpeech = null;
     if (get().busy) mode("processing", "Thinking…");
-    else mode("paused", speaking && "Your turn · Speak or type");
+    else mode("paused", speaking && "Tap to speak");
   }
   function finishResponse(text) {
     if (get().preferences.voice) {
       if (document.hidden) {
         pendingSpeech = text;
-        mode("paused", "Reply ready · Return to hear it");
+        mode("paused", "Reply ready");
       } else speak(text);
-    } else mode("paused", "Your turn · Speak or type");
+    } else mode("paused", "Tap to speak");
   }
   function speak(text) {
     silence();
@@ -70,27 +70,25 @@ export function createVoiceController({ get, update, add, respond }) {
       // A message replayed while a reply is pending must not claim it is the user's turn.
       if (get().busy) mode("processing", "Thinking…");
       else if (active && !document.hidden) start();
-      else mode("paused", "Your turn · Speak or type");
+      else mode("paused", "Tap to speak");
     };
     const unavailable = (status) => {
       if (!mine()) return;
       if (active) start();
       else mode("paused", status);
     };
-    mode("speaking", "AdvDesk is speaking");
+    mode("speaking", "Speaking…");
     stopSound = speakWithOwnVoice(text, {
       waiting: () =>
         update({
           voiceWaiting: true,
-          status: "Voice is getting ready · Read below or tap to talk",
+          status: "Tap to speak",
         }),
-      started: () => mode("speaking", "AdvDesk is speaking"),
+      started: () => mode("speaking", "Speaking…"),
       done,
       failed: (heard) =>
         unavailable(
-          heard
-            ? "The voice stopped · Read the rest below"
-            : "The voice is not available · Read the reply below",
+          heard ? "Voice stopped · Read below" : "No voice · Read below",
         ),
     });
   }
@@ -145,7 +143,7 @@ export function createVoiceController({ get, update, add, respond }) {
           clearTimeout(turnTimer);
           update({
             liveTranscript: event.results[i][0].transcript,
-            status: "Listening · Tap to pause",
+            status: "Listening…",
           });
         }
       }
@@ -158,7 +156,7 @@ export function createVoiceController({ get, update, add, respond }) {
         "paused",
         event.error === "not-allowed"
           ? "Microphone permission denied. You can type instead."
-          : "Paused · Tap the orb to resume",
+          : "Paused · Tap to speak",
       );
     };
     current.onend = () => {
@@ -190,7 +188,7 @@ export function createVoiceController({ get, update, add, respond }) {
       current.start();
       listening = true;
       update({ listening: true });
-      mode("listening", "Listening · Tap to pause");
+      mode("listening", "Listening…");
     } catch {
       pauseCapture();
       mode("paused", "Could not start voice input. You can type instead.");
@@ -226,8 +224,8 @@ export function createVoiceController({ get, update, add, respond }) {
         update({
           sendAnswer: captured,
           status: captured
-            ? "Answer captured · Send it or keep speaking"
-            : "Paused · Tap to resume",
+            ? "Send it or keep speaking"
+            : "Paused · Tap to speak",
         });
       } else start();
     },
@@ -295,7 +293,7 @@ export function createVoiceController({ get, update, add, respond }) {
       pauseCapture();
       if (get().busy) mode("processing");
       else if (get().turns.at(-1)?.role === "user") respond();
-      else mode("paused", "Microphone paused while you are away");
+      else mode("paused", "Paused · Tap to speak");
     },
   };
 }

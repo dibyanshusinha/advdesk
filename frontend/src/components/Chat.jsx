@@ -41,7 +41,7 @@ export function Chat() {
               key={offset}
             >
               <strong>
-                {turn.role === "user" ? t("YOU") : t("ADVDESK · AI ASSISTANT")}
+                {turn.role === "user" ? t("YOU") : t("AdvDesk AI")}
               </strong>
               {turn.attachments?.length > 0 && (
                 <div className="turn-photos">

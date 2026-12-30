@@ -16,12 +16,7 @@ export const HINDI = {
   "Are you an advocate?": "क्या आप वकील हैं?",
   "Log in or create your profile": "लॉग इन करें या प्रोफ़ाइल बनाएँ",
   // Conversation
-  "Your conversation": "आपकी बातचीत",
-  "I'm here. Take your time.": "मैं यहाँ हूँ। आराम से बताइए।",
-  "Tell your story in your own words.": "अपनी बात अपने शब्दों में बताइए।",
-  "Getting AdvDesk’s own voice ready, first time only… {percent}%":
-    "AdvDesk की आवाज़ तैयार हो रही है, सिर्फ़ पहली बार… {percent}%",
-  "Tap to talk": "बोलने के लिए दबाएँ",
+  "Voice loading {percent}%": "आवाज़ लोड हो रही है {percent}%",
   Interrupt: "बीच में बोलें",
   "Retry response": "जवाब फिर से माँगें",
   "Photos to send": "भेजने वाली फ़ोटो",
@@ -30,14 +25,14 @@ export const HINDI = {
   "Shared photo {number}": "भेजी गई फ़ोटो {number}",
   "Add photos or video": "फ़ोटो या वीडियो जोड़ें",
   "Your message": "आपका मैसेज",
-  "Type instead…": "या यहाँ लिखें…",
+  "Type here…": "यहाँ लिखें…",
   "Send reply": "भेजें",
   "Send answer": "जवाब भेजें",
   "Open matter for your advocate": "वकील के लिए केस का ब्योरा खोलें",
   "Prepare matter for your advocate": "वकील के लिए केस का ब्योरा तैयार करें",
   Conversation: "बातचीत",
   YOU: "आप",
-  "ADVDESK · AI ASSISTANT": "ADVDESK · AI असिस्टेंट",
+  "AdvDesk AI": "AdvDesk AI",
   "Message actions": "मैसेज के विकल्प",
   "Edit statement": "अपनी बात सुधारें",
   "Delete message": "मैसेज हटाएँ",
@@ -47,31 +42,21 @@ export const HINDI = {
   "Back to the conversation": "बातचीत पर वापस जाएँ",
   "Pause and return Home": "रोकें और होम पर जाएँ",
   // Status
-  "Tap the orb to speak or type below":
-    "बोलने के लिए गोले को दबाएँ या नीचे लिखें",
-  "Your turn · Speak or type": "अब आप बताइए · बोलें या लिखें",
+  "Tap to speak": "बोलने के लिए दबाएँ",
   "Thinking…": "सोच रहे हैं…",
-  "Reply ready · Return to hear it": "जवाब तैयार है · सुनने के लिए वापस आएँ",
-  "AdvDesk is speaking": "AdvDesk बोल रहा है",
-  "Voice is getting ready · Read below or tap to talk":
-    "आवाज़ तैयार हो रही है · नीचे पढ़ें या बोलने के लिए दबाएँ",
-  "The voice stopped · Read the rest below": "आवाज़ रुक गई · बाकी नीचे पढ़ें",
-  "The voice is not available · Read the reply below":
-    "आवाज़ अभी नहीं चल रही · जवाब नीचे पढ़ें",
+  "Reply ready": "जवाब तैयार है",
+  "Speaking…": "बोल रहे हैं…",
+  "Voice stopped · Read below": "आवाज़ रुक गई · नीचे पढ़ें",
+  "No voice · Read below": "आवाज़ नहीं चली · नीचे पढ़ें",
   "Voice input is unavailable in this browser. You can type instead.":
     "इस ब्राउज़र में बोलकर नहीं बता सकते। आप लिख सकते हैं।",
-  "Listening · Tap to pause": "सुन रहे हैं · रोकने के लिए दबाएँ",
+  "Listening…": "सुन रहे हैं…",
   "Microphone permission denied. You can type instead.":
     "माइक की इजाज़त नहीं मिली। आप लिख सकते हैं।",
-  "Paused · Tap the orb to resume":
-    "रुका हुआ है · फिर से बोलने के लिए गोले को दबाएँ",
+  "Paused · Tap to speak": "रुका है · बोलने के लिए दबाएँ",
   "Could not start voice input. You can type instead.":
     "माइक शुरू नहीं हुआ। आप लिख सकते हैं।",
-  "Answer captured · Send it or keep speaking":
-    "आपकी बात लिख ली गई · भेजें या बोलते रहें",
-  "Paused · Tap to resume": "रुका हुआ है · फिर से बोलने के लिए दबाएँ",
-  "Microphone paused while you are away":
-    "आप दूसरे पेज पर थे, इसलिए माइक रुका हुआ है",
+  "Send it or keep speaking": "भेजें या बोलते रहें",
   "Could not preserve this conversation. Keep this tab open.":
     "यह बातचीत सेव नहीं हो पाई। यह टैब खुला रखें।",
   "No reply was received. Retry to get one.":

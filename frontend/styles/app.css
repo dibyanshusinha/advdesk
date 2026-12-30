@@ -103,7 +103,8 @@ button:disabled {
 }
 
 .own-voice {
-  margin: 0 auto 6px;
+  order: 2;
+  margin: 0 auto;
   font-size: 13px;
   text-align: center;
 }
@@ -353,24 +354,12 @@ button:disabled {
   padding: 14px 16px calc(16px + env(safe-area-inset-bottom));
 }
 
-.voice-heading {
-  order: 1;
-  text-align: center;
-}
-
-.voice-heading h1 {
-  font-size: 22px;
-}
-
-.voice-heading #matter-stage {
-  display: none;
-}
-
 .state {
   order: 2;
   min-height: 21px;
+  margin-top: 10px;
   color: var(--blue);
-  font-size: 14px;
+  font-size: 16px;
   text-align: center;
 }
 
@@ -947,10 +936,6 @@ dialog .actions {
 @media (max-width: 599px), (max-height: 760px) {
   .app > .conversation {
     padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
-  }
-
-  .voice-heading {
-    display: none;
   }
 
   .orb {

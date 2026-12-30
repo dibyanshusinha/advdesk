@@ -18,23 +18,16 @@ export function ConversationPage() {
     <section
       className="conversation"
       id="conversation"
-      aria-labelledby="conversation-title"
+      aria-label={t("Conversation")}
       hidden={s.page !== "conversation"}
     >
-      <div className="voice-heading">
-        <p className="note" id="matter-stage" role="status">
-          {t("Your conversation")}
-        </p>
-        <h1 id="conversation-title">{t("I'm here. Take your time.")}</h1>
-        <p className="note">{t("Tell your story in your own words.")}</p>
-      </div>
       <VoiceOrb />
       <p className="state" id="voice-state" role="status">
         {t(s.status)}
       </p>
       {s.preferences.voice && s.ownVoice === "loading" && (
         <p className="note own-voice" id="own-voice" role="status">
-          {t("Getting AdvDesk’s own voice ready, first time only… {percent}%", {
+          {t("Voice loading {percent}%", {
             percent: s.ownVoicePercent,
           })}
         </p>
@@ -44,9 +37,9 @@ export function ConversationPage() {
         className="btn subtle interrupt"
         id="interrupt"
         onClick={a.microphone}
-        hidden={s.voiceMode !== "speaking"}
+        hidden={s.voiceMode !== "speaking" || s.voiceWaiting}
       >
-        {s.voiceWaiting ? t("Tap to talk") : t("Interrupt")}
+        {t("Interrupt")}
       </button>
       <Chat />
       <div className="composer-area">
@@ -153,7 +146,7 @@ export function ConversationPage() {
           <input
             id="message"
             aria-label={t("Your message")}
-            placeholder={t("Type instead…")}
+            placeholder={t("Type here…")}
             maxLength="12000"
             required={s.attachments.length === 0}
             value={message}

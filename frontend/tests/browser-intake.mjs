@@ -220,7 +220,7 @@ try {
   assert.match(await page.locator("#chat").innerText(), /another tab/);
   assert.equal(
     await page.locator("#voice-state").textContent(),
-    "Your turn · Speak or type",
+    "Tap to speak",
   );
   await page.locator("#back").click();
   await page.locator("#resume-conversation").click();
@@ -579,8 +579,8 @@ try {
   );
   // Choosing to type stops the notice; the orb brings the box back.
   await box.locator("#consent-cancel").click();
-  await spoken.getByText("अब आप बताइए · बोलें या लिखें").waitFor();
-  await spoken.getByPlaceholder("या यहाँ लिखें…").waitFor();
+  await spoken.getByText("बोलने के लिए दबाएँ").waitFor();
+  await spoken.getByPlaceholder("यहाँ लिखें…").waitFor();
   await spoken.locator("#microphone").click();
   // Nothing is downloaded until the language is settled.
   assert.deepEqual(await spoken.evaluate(() => window.downloads), []);
@@ -609,8 +609,9 @@ try {
   assert.equal(languageBody.turns[0].content, "मेरा phone चोरी हो गया");
   const state = spoken.locator("#voice-state");
   // The reply waits for the English voice, then listening starts again.
-  await state.filter({ hasText: "Voice is getting ready" }).waitFor();
-  assert.equal(await spoken.locator("#interrupt").innerText(), "Tap to talk");
+  await spoken.locator("#own-voice").getByText("Voice loading 25%").waitFor();
+  await state.filter({ hasText: "Tap to speak" }).waitFor();
+  assert.equal(await spoken.locator("#interrupt").isVisible(), false);
   await spoken.waitForFunction(() => window.recognitions.length === 3);
   assert.deepEqual(await spoken.evaluate(() => window.recognitions), [
     "hi-IN",
@@ -619,8 +620,8 @@ try {
   ]);
   // Hindi script is read by its own model.
   await spoken.getByLabel("Play message").nth(1).click();
-  await state.filter({ hasText: "AdvDesk is speaking" }).waitFor();
-  await state.filter({ hasText: "Your turn" }).waitFor();
+  await state.filter({ hasText: "Speaking…" }).waitFor();
+  await state.filter({ hasText: "Tap to speak" }).waitFor();
   // Everything was said by the own voice, the greeting from its clip.
   const said = await spoken.evaluate(() =>
     JSON.parse(localStorage.getItem("test-said")),
