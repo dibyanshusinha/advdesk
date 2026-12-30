@@ -6,6 +6,7 @@ import { useWorkspace } from "../app/workspace-context.jsx";
 import { LanguagePicker } from "./LanguagePicker.jsx";
 import { Dialog } from "./Dialog.jsx";
 import { browserOnly } from "../shared/api.js";
+import { languageOf } from "../features/voice/languages.js";
 import { userText } from "../features/workspace/session.js";
 
 const place = browserOnly ? "browser" : "computer";
@@ -13,46 +14,65 @@ const provider = browserOnly
   ? "the AI model provider this page uses"
   : "the configured AI model provider (Claude by default)";
 
+// The box before the person first speaks; its two main lines are each language's notice.
+const CONSENT = {
+  english: {
+    title: "Before you speak",
+    more: "Full details",
+    type: "Type instead",
+    allow: "Allow voice input",
+    details: (days) =>
+      `Your browser’s speech service may send audio to its provider to turn it into text. Conversation text is stored on this ${place} and sent to ${provider} for replies. Conversations are deleted after ${days} days without a new message, or when you start a new conversation. Browser copies remain until you clear browser storage. Provider processing and retention depend on the gateway and its upstream services. You can pause at any time or type instead.`,
+  },
+  hindi: {
+    lang: "hi",
+    title: "बोलने से पहले",
+    more: "पूरी जानकारी",
+    type: "लिखकर बताएँ",
+    allow: "ठीक है, बोलें",
+    details: (days) =>
+      `आपकी आवाज़ को लिखने के लिए ब्राउज़र उसे अपनी स्पीच सर्विस को भेज सकता है। बातचीत का लिखा हुआ हिस्सा इस ${browserOnly ? "ब्राउज़र" : "कंप्यूटर"} पर रखा जाता है और जवाब पाने के लिए AI सर्विस${browserOnly ? "" : " (आम तौर पर Claude)"} को भेजा जाता है। ${days} दिन तक नया मैसेज न आने पर, या नई बातचीत शुरू करने पर, पुरानी बातचीत मिटा दी जाती है। ब्राउज़र में रखी कॉपी तब तक रहती है जब तक आप ब्राउज़र का डेटा साफ़ नहीं करते। AI सर्विस डेटा को कैसे और कब तक रखती है, यह उस सर्विस और उससे जुड़ी कंपनियों पर निर्भर है। आप कभी भी रुक सकते हैं या लिखकर बता सकते हैं।`,
+  },
+};
+
 export function WorkspaceDialogs() {
   const { state: s, actions: a } = useWorkspace();
   const [editText, setEditText] = useState(s.statements[s.editIndex] || "");
+  const consent = CONSENT[s.preferences.language] || CONSENT.english;
+  const typeInstead = () => {
+    a.stop();
+    a.setDialog(null);
+  };
   return (
     <>
       <Dialog
         id="voice-consent"
         aria-labelledby="consent-title"
         open={s.dialog === "voice-consent"}
-        onDismiss={() => a.setDialog(null)}
+        lang={consent.lang}
+        onDismiss={typeInstead}
       >
-        <h2 id="consent-title">Before you speak</h2>
-        <p>Which language will you speak?</p>
+        <h2 id="consent-title">{consent.title}</h2>
         <LanguagePicker id="consent-language" />
-        <p>
-          Your browser’s speech service may send audio to its provider to turn
-          it into text. Conversation text is stored on this {place} and sent to{" "}
-          {provider} for replies. Conversations are deleted after{" "}
-          {s.retentionDays} days without a new message, or when you start a new
-          conversation. Browser copies remain until you clear browser storage.
-          Provider processing and retention depend on the gateway and its
-          upstream services. You can pause at any time or type instead.
-        </p>
+        {languageOf(s.preferences.language).notice.map((line) => (
+          <p key={line} className="notice">
+            {line}
+          </p>
+        ))}
+        <details>
+          <summary>{consent.more}</summary>
+          <p>{consent.details(s.retentionDays)}</p>
+        </details>
         <div className="actions">
-          <button
-            className="btn"
-            id="consent-cancel"
-            onClick={() => {
-              a.stop();
-              a.setDialog(null);
-            }}
-          >
-            Type instead
+          <button className="btn" id="consent-cancel" onClick={typeInstead}>
+            {consent.type}
           </button>
           <button
             className="btn primary"
             id="consent-start"
             onClick={a.allowVoice}
           >
-            Allow voice input
+            {consent.allow}
           </button>
         </div>
       </Dialog>

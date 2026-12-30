@@ -93,6 +93,11 @@ export function createVoiceController({ get, update, add, respond }) {
         ),
     });
   }
+  /** For people who find reading hard: say what the box before speaking says. */
+  function readNotice() {
+    if (get().preferences.voice)
+      speak(languageOf(get().preferences.language).notice.join(" "));
+  }
   function start() {
     update({ page: "conversation" });
     active = true;
@@ -107,7 +112,9 @@ export function createVoiceController({ get, update, add, respond }) {
       return;
     }
     if (!get().voiceConsent) {
+      active = false;
       update({ dialog: "voice-consent" });
+      readNotice();
       return;
     }
     if (listening) return;
@@ -247,6 +254,7 @@ export function createVoiceController({ get, update, add, respond }) {
     preferenceChanged(key) {
       if (key === "language") {
         prepare();
+        if (get().dialog === "voice-consent") readNotice();
         if (!listening) return;
         // Listen again in the new language; words already captured are still sent.
         pauseCapture();

@@ -442,6 +442,12 @@ try {
   await languageContext.addInitScript(() => {
     window.recognitions = [];
     window.downloads = [];
+    window.clips = [];
+    const get = window.fetch;
+    window.fetch = (url, ...rest) => {
+      if (String(url).endsWith(".wav")) window.clips.push(String(url));
+      return get(url, ...rest);
+    };
     if (!localStorage.getItem("advdesk-preferences"))
       localStorage.setItem("advdesk-preferences", '{"language":"hinglish"}');
     // Keep what the stand-in voice is asked to say.
@@ -502,6 +508,15 @@ try {
     await spoken.screenshot({
       path: `${process.env.ADVDESK_SCREENSHOTS}/voice-consent.png`,
     });
+  // The box is short, in the chosen language, with the full details folded away.
+  const box = spoken.locator("#voice-consent");
+  await box.getByText("जैसे गूगल").waitFor();
+  assert.equal(await box.locator("details").getAttribute("open"), null);
+  await box.locator("summary").click();
+  await box.getByText("मिटा दी जाती है").waitFor();
+  await spoken.waitForFunction(() =>
+    window.clips.some((url) => url.endsWith("/voice/notice-hindi.wav")),
+  );
   // Nothing is downloaded until the language is settled.
   assert.deepEqual(await spoken.evaluate(() => window.downloads), []);
   await spoken.locator("#consent-start").click();

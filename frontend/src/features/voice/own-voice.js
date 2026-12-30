@@ -4,7 +4,7 @@
  * each downloads it and the browser keeps it. A reply waits for that rather than being
  * read in another voice; the greetings are ready-made clips, so they play at once.
  */
-import { LANGUAGES } from "./languages.js";
+import { CLIPS } from "./languages.js";
 import { spokenText } from "./spoken-text.js";
 
 const HUGGING_FACE = "https://huggingface.co";
@@ -268,7 +268,7 @@ export function speakWithOwnVoice(text, { waiting, started, done, failed }) {
   }
   current = request;
   allowSound();
-  const clip = LANGUAGES.find(({ intro }) => intro === text)?.clip;
+  const clip = CLIPS.get(text);
   if (!context) setTimeout(fail);
   else
     context

@@ -117,6 +117,16 @@ button:disabled {
   margin: 6px 0 14px;
 }
 
+#voice-consent .notice {
+  color: var(--ink);
+  font-size: 18px;
+}
+
+#voice-consent summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
 .languages button {
   min-height: 34px;
   padding: 4px 14px;
