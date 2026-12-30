@@ -26,6 +26,7 @@ export default [
     files: [
       "backend/**/*.{js,mjs}",
       "db/**/*.js",
+      "frontend/scripts/**/*.mjs",
       "frontend/tests/**/*.mjs",
       "*.js",
     ],

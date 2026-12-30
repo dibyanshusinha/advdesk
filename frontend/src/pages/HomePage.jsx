@@ -1,6 +1,6 @@
 /** Entry points for a new chat or the active conversation retained in this tab. */
 import { useWorkspace } from "../app/workspace-context.jsx";
-import { ModelKeyCard } from "../components/ModelKey.jsx";
+import { logOut } from "../browser/access.js";
 import { browserOnly } from "../shared/api.js";
 export function HomePage() {
   const { state: s, actions: a } = useWorkspace();
@@ -39,7 +39,19 @@ export function HomePage() {
           </span>
           <span aria-hidden="true">→</span>
         </button>
-        {browserOnly && <ModelKeyCard />}
+        {browserOnly && (
+          <button
+            className="btn subtle"
+            id="log-out"
+            onClick={async () => {
+              a.stop();
+              await logOut();
+              location.reload();
+            }}
+          >
+            Log out
+          </button>
+        )}
       </div>
     </section>
   );

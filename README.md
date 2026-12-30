@@ -19,15 +19,23 @@ Open [AdvDesk](http://127.0.0.1:3002). `npm start` builds and serves the product
 
 ### Always on, from GitHub Pages
 
-A browser-only build of the same chat is published to <https://dibyanshusinha.github.io/advdesk/> whenever `main` changes. It needs no server: it uses the same prompt and turn logic (`reply-prompt.md`, `turn.js`), calls Gemini or Claude straight from the browser with a key you enter on the page, and keeps conversations in that browser.
+A browser-only build of the same chat is published to <https://dibyanshusinha.github.io/advdesk/> whenever `main` changes. It needs no server: it uses the same prompt and turn logic (`reply-prompt.md`, `turn.js`), calls the model straight from the browser and keeps conversations there. You log in with one login key, which decrypts the API key published with the page.
 
-One-time setup: in the repository's **Settings → Pages**, set **Source** to **GitHub Actions**.
+One-time setup:
 
-- **Public:** the page, its code and the prompt. Anyone can open it, but they get no replies without their own key and cannot see your conversations.
-- **Private to your browser:** your key and your conversations. The key goes only to the provider you pick; the page's content security policy blocks every other address.
-- **Not protected:** anyone who can use your unlocked browser can use the key, and other pages published under the same `github.io` account share the same browser storage. Use a separate key with a spending limit, and delete it if a device is lost.
+1. Run `npm run login-key` and save the key it prints in your password manager.
+2. In the repository's **Settings → Secrets and variables → Actions**, add two repository secrets: `ADVDESK_PAGES_LOGIN_KEY` (that key) and `ADVDESK_PAGES_API_KEY` (a Gemini API key made for this page only).
+3. In **Settings → Pages**, set **Source** to **GitHub Actions**.
+4. Merge to `main`, or run the **Publish to GitHub Pages** workflow.
 
-Never pass a key to this build, not even from GitHub secrets: whatever goes into a public page can be read. `npm run build:pages` builds it into `frontend/dist-pages/`.
+For another model, add the repository variables `ADVDESK_PAGES_MODEL` and, for Claude, `ADVDESK_PAGES_PROVIDER=claude`. After changing a secret or variable, run the workflow again.
+
+- **Public:** the page, its code, the prompt and the encrypted API key. The encryption is only as strong as the login key, so publishing accepts only random keys from `npm run login-key`.
+- **Private:** the API key and login key. The API key is decrypted in memory and sent only to the model provider; the page's content security policy blocks every other site. "Stay signed in" stores a decryption key that scripts cannot read out.
+- **Not protected:** anyone who can use a signed-in browser can chat and could extract the API key. Conversations are stored unencrypted in the browser, and logging out does not delete them; starting a new conversation does.
+- **If the login key leaks or a signed-in device is lost:** replace the API key as well as the login key, because old encrypted copies may have been saved. Set a spend cap on the Gemini project to limit the damage.
+
+`npm run build:pages` builds the page into `frontend/dist-pages/`; `npm run seal:pages` adds the encrypted key from environment variables with the same names.
 
 ### In a private GitHub codespace
 

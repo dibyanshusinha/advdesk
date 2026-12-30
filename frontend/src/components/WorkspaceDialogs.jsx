@@ -4,13 +4,12 @@
 import { useState } from "react";
 import { useWorkspace } from "../app/workspace-context.jsx";
 import { Dialog } from "./Dialog.jsx";
-import { ModelKeyDialog } from "./ModelKey.jsx";
 import { browserOnly } from "../shared/api.js";
 import { userText } from "../features/workspace/session.js";
 
 const place = browserOnly ? "browser" : "computer";
 const provider = browserOnly
-  ? "the model provider you chose"
+  ? "the AI model provider this page uses"
   : "the configured AI model provider (Claude by default)";
 
 export function WorkspaceDialogs() {
@@ -18,7 +17,6 @@ export function WorkspaceDialogs() {
   const [editText, setEditText] = useState(s.statements[s.editIndex] || "");
   return (
     <>
-      {browserOnly && <ModelKeyDialog />}
       <Dialog
         id="voice-consent"
         aria-labelledby="consent-title"

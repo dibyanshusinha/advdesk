@@ -1,9 +1,12 @@
-/** Browser regressions for the GitHub Pages build: no server, own key, locked-down requests. */
+/** Browser regressions for the GitHub Pages build: no server, login, locked-down requests. */
 import { chromium, devices } from "@playwright/test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { extname } from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { newLoginKey } from "../src/browser/login-key.js";
 
 const root = new URL("../dist-pages/", import.meta.url);
 const policy = await readFile(
@@ -33,6 +36,35 @@ const server = createServer(async (req, res) => {
 await new Promise((resolve) => server.listen(3021, "127.0.0.1", resolve));
 const home = "http://127.0.0.1:3021/advdesk/";
 const KEY = "fictional-key-for-tests";
+/** Add the encrypted API key as the publish workflow does; returns the script's errors. */
+function seal(settings) {
+  try {
+    execFileSync(
+      process.execPath,
+      [fileURLToPath(new URL("../scripts/seal-key.mjs", import.meta.url))],
+      { env: { ...process.env, ...settings }, stdio: "pipe" },
+    );
+    return "";
+  } catch (error) {
+    return error.stderr.toString();
+  }
+}
+const loginKey = await newLoginKey();
+const access = {
+  ADVDESK_PAGES_API_KEY: KEY,
+  ADVDESK_PAGES_LOGIN_KEY: loginKey,
+};
+// A login key a person made up is refused, and errors never repeat a secret.
+const refused = seal({
+  ...access,
+  ADVDESK_PAGES_LOGIN_KEY: "Ranchi-2026-lawyer!!",
+});
+assert.match(refused, /npm run login-key/);
+assert.ok(!refused.includes("Ranchi") && !refused.includes(KEY));
+assert.match(seal({ ADVDESK_PAGES_API_KEY: KEY }), /ADVDESK_PAGES_LOGIN_KEY/);
+assert.equal(seal(access), "");
+const published = await readFile(new URL("access.json", root), "utf8");
+assert.ok(!published.includes(KEY) && !published.includes(btoa(KEY)));
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   const { defaultBrowserType: _type, ...phone } = devices["iPhone 13"];
@@ -111,13 +143,21 @@ try {
     page.getByText(`Reply ${n}. When did it happen?`).waitFor();
   await page.goto(home);
 
-  // Without a key nothing is sent; saving one answers the waiting message.
+  // Nothing works before login, and wrong keys are refused.
+  const logIn = async (key) => {
+    await page.locator("#login-key").fill(key);
+    await page.getByRole("button", { name: "Log in" }).click();
+  };
+  await page.locator("#login").waitFor();
+  assert.equal(await page.locator("#message").count(), 0);
+  await logIn(loginKey.slice(0, -1));
+  await page.getByText("not a complete login key").waitFor();
+  await logIn(await newLoginKey());
+  await page.getByText("does not open this page").waitFor();
+  // Spaces and capitals, as a phone keyboard may add, do not matter.
+  await logIn(` ${loginKey.toUpperCase()} `);
   await page.locator("#new-matter").click();
   await send("A bike hit my car.");
-  await page.locator("dialog#model-key[open]").waitFor();
-  assert.equal(requests.length, 0);
-  await page.locator("#model-key-value").fill(KEY);
-  await page.getByRole("button", { name: "Save key" }).click();
   await reply(1);
   const [first] = requests;
   assert.equal(
@@ -167,11 +207,11 @@ try {
   // A rejected key says so, in words that fit this version.
   next = { status: 400, error: "Please pass a valid API key" };
   await send("It was yesterday.");
-  await page.getByText("Your model key was rejected.").waitFor();
+  await page.getByText("The provider rejected this page's API key.").waitFor();
   await page.locator("#retry-ai").click();
   await reply(4);
 
-  // The page cannot send anything to another site, and never shows the key again.
+  // The page cannot send anything to another site, and keeps neither key in readable storage.
   const blocked = await page.evaluate(() =>
     fetch("https://example.com/collect", { method: "POST", body: "x" }).then(
       () => false,
@@ -181,53 +221,71 @@ try {
   assert.ok(blocked);
   assert.deepEqual(outside, []);
   assert.ok(problems.splice(0).every((text) => text.includes("example.com")));
-  await page.locator("#back").click();
-  await page.locator("#model-key-card").click();
-  assert.equal(await page.locator("#model-key-value").inputValue(), "");
+  const readable = await page.evaluate(() =>
+    JSON.stringify([{ ...localStorage }, { ...sessionStorage }]),
+  );
+  for (const secret of [KEY, loginKey, loginKey.replaceAll("-", "")])
+    assert.ok(!readable.includes(secret));
   assert.ok(!(await page.content()).includes(KEY));
 
-  // Without "Remember", the key is not kept beyond the tab. Claude works too.
-  await page.locator("#model-key-provider").selectOption("claude");
-  await page.locator("#model-key-value").fill(KEY);
-  await page.getByLabel("Remember on this device").uncheck();
-  await page.getByRole("button", { name: "Save key" }).click();
+  // Publishing again, here with Claude, keeps this device signed in.
   assert.equal(
-    await page.evaluate(() => localStorage.getItem("advdesk-model-key")),
-    null,
+    seal({
+      ...access,
+      ADVDESK_PAGES_PROVIDER: "claude",
+      ADVDESK_PAGES_API_KEY: "fictional-claude-key",
+    }),
+    "",
   );
-  await page.locator("#resume-conversation").click();
+  await page.reload();
   await send("In Ranchi.");
   await reply(5);
-  assert.equal(requests[4].headers.authorization, `Bearer ${KEY}`);
+  assert.equal(
+    requests[4].headers.authorization,
+    "Bearer fictional-claude-key",
+  );
   assert.equal(requests[4].body.system[0].text, policy);
 
-  // Removing the key and starting again leave nothing behind.
+  // A new conversation deletes the last one, and logging out forgets the device.
   await page.locator("#back").click();
-  await page.locator("#model-key-card").click();
-  await page.getByRole("button", { name: "Remove key" }).click();
-  await page.getByText("Add your model key").waitFor();
   await page.locator("#new-matter").click();
   await page.locator("#new-conversation-confirm").click();
+  await page.locator("#back").click();
+  await page.locator("#log-out").click();
+  await page.locator("#login").waitFor();
   const left = await page.evaluate(async () => {
     const database = await new Promise((resolve) => {
       const request = indexedDB.open("advdesk", 1);
       request.onsuccess = () => resolve(request.result);
     });
-    const count = await new Promise((resolve) => {
-      const request = database
-        .transaction("sessions")
-        .objectStore("sessions")
-        .count();
-      request.onsuccess = () => resolve(request.result);
-    });
-    return [count, sessionStorage.getItem("advdesk-model-key")];
+    const count = (store) =>
+      new Promise((resolve) => {
+        const request = database.transaction(store).objectStore(store).count();
+        request.onsuccess = () => resolve(request.result);
+      });
+    return [await count("sessions"), await count("device")];
   });
-  assert.deepEqual(left, [0, null]);
+  assert.deepEqual(left, [0, 0]);
+
+  // Without "Stay signed in", a reload asks again; a replaced login key locks the page.
+  await page.getByLabel("Stay signed in on this device").uncheck();
+  await logIn(loginKey);
+  await page.locator("#new-matter").waitFor();
+  await page.reload();
+  await logIn(loginKey);
+  await page.locator("#new-matter").waitFor();
+  assert.equal(
+    seal({ ...access, ADVDESK_PAGES_LOGIN_KEY: await newLoginKey() }),
+    "",
+  );
+  await page.reload();
+  await page.locator("#login").waitFor();
   assert.deepEqual(problems, []);
   console.log(
-    "GitHub Pages browser checks passed: own key, shared prompt, photos, reload, rejected key, blocked requests, Claude, removal and phone layout.",
+    "GitHub Pages browser checks passed: login, encrypted key, shared prompt, photos, reload, rejected key, blocked requests, Claude, log out, replaced login key and phone layout.",
   );
 } finally {
   await browser.close();
   server.close();
+  await rm(new URL("access.json", root), { force: true });
 }

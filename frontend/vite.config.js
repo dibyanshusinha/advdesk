@@ -1,26 +1,27 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
-import { PROVIDERS } from "./src/browser/model-key.js";
+import { PROVIDERS } from "./src/browser/providers.js";
 
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 
 // The page may load only its own files and may talk only to the model providers, so
-// the person's key and conversation cannot be sent anywhere else.
+// the API key and conversations cannot be sent anywhere else.
 const contentSecurityPolicy = [
   "default-src 'none'",
   "script-src 'self'",
   "style-src 'self'",
   "img-src 'self' data: blob:",
   "media-src blob:",
-  `connect-src ${Object.values(PROVIDERS)
+  // Its own files include the encrypted API key, access.json.
+  `connect-src 'self' ${Object.values(PROVIDERS)
     .map(({ origin }) => origin)
     .join(" ")}`,
   "base-uri 'none'",
   "form-action 'none'",
 ].join("; ");
 
-/** Browser-only build for GitHub Pages: no server, and no settings or keys built in. */
+/** Browser-only build for GitHub Pages: no server, and no readable key built in. */
 const browserOnlyBuild = {
   name: "advdesk-browser-only",
   enforce: "pre",

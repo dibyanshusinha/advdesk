@@ -1907,38 +1907,36 @@ body.reduce-motion * {
   }
 }
 
-.model-key-form {
+.login {
   display: grid;
-  gap: 8px;
+  gap: 12px;
+  padding: 52px 8px 0;
 }
 
-.model-key-form label {
+.login label {
   font-size: 13px;
   color: #adb6c5;
 }
 
-.model-key-form select,
-.model-key-form input:not([type="checkbox"]) {
+#login-key {
   width: 100%;
-  min-height: 44px;
-  margin-bottom: 8px;
-  padding: 10px 12px;
+  min-height: 48px;
+  padding: 10px 14px;
   border: 1px solid #ffffff1f;
   border-radius: 12px;
-  background: #10141c;
+  background: #1b2230;
   color: #f2f3f5;
-  font: inherit;
   font-size: 16px;
 }
 
-.model-key-form .model-key-remember {
+.login .login-remember {
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 44px;
 }
 
-.model-key-remember input {
+.login-remember input {
   width: 20px;
   height: 20px;
 }

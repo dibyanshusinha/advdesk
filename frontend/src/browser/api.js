@@ -10,14 +10,15 @@ import {
 } from "../../../backend/features/conversation/turn.js";
 import { claudeEffort } from "../../../backend/features/conversation/model-config.js";
 import { conversationFailure } from "../../../backend/features/conversation/errors.js";
-import { modelKey, PROVIDERS } from "./model-key.js";
+import { currentAccess, restoreAccess } from "./access.js";
+import { PROVIDERS } from "./providers.js";
 import {
   openStore,
   readSession,
   removeExpired,
   removeSession,
   writeSession,
-} from "./session-store.js";
+} from "./store.js";
 
 export const browserOnly = true;
 const RETENTION_DAYS = 30;
@@ -34,10 +35,10 @@ export class ApiError extends Error {
 // This tab's conversation: { id, revision, turns, reply, completedRequest, files, expires }.
 let session = null;
 
-/** Restore this tab's conversation, so its photos can be shown on first render. */
+/** Restore the login and this tab's conversation before the first render. */
 export async function prepare() {
   await openStore();
-  await removeExpired();
+  await Promise.all([restoreAccess(), removeExpired()]);
   try {
     const { sessionId } = JSON.parse(
       sessionStorage.getItem("advdesk-conversation"),
@@ -68,35 +69,28 @@ function find(id) {
 }
 
 function modelConfig() {
-  const saved = modelKey();
-  if (!saved)
-    throw new ApiError(
-      "Add your model key to get a reply. Your text is retained.",
-      401,
-      "MODEL_KEY_NEEDED",
-    );
-  const { provider, model, key } = saved;
+  const { provider, model, apiKey } = currentAccess();
   return provider === "claude"
     ? {
         provider: "anthropic",
         model,
         effort: claudeEffort(model),
-        apiKey: key,
+        apiKey,
       }
     : {
         provider: "openai-compatible",
         model,
         url: `${PROVIDERS.gemini.origin}/v1beta/openai/chat/completions`,
-        apiKey: key,
+        apiKey,
       };
 }
 
 // Failures whose server wording points at server settings.
 const MESSAGES = {
   MODEL_AUTH_ERROR:
-    "Your model key was rejected. Check it under Model key on the home screen. Your text is retained.",
+    "The provider rejected this page's API key. Update the ADVDESK_PAGES_API_KEY secret on GitHub and publish again. Your text is retained.",
   MODEL_NOT_FOUND:
-    "That model is not available for your key. Change it under Model key on the home screen. Your text is retained.",
+    "The model set for this page is not available. Check ADVDESK_PAGES_MODEL on GitHub. Your text is retained.",
   CONNECTION_FAILED:
     "Could not reach the model provider. Your text is retained; reconnect and retry.",
 };
