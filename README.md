@@ -46,7 +46,7 @@ GitHub Codespaces can run the whole app behind your GitHub sign-in.
 
 Keep port 3002 **private** in the Ports tab: AdvDesk has no login of its own, so a public port would let anyone who has the address use it and spend your model credits. The address works only while the codespace runs; it stops when idle, and opening it again from [your codespaces](https://github.com/codespaces) restarts the app. Conversations stay in the codespace until they expire or you delete it.
 
-Type or speak, edit a statement, retry a failed reply, or resume the active chat after reload. A reply that was still being prepared when you reloaded is collected automatically. Each message uses one model call with the recent conversation; very long conversations stay stored in full, and only the most recent part (`ADVDESK_MODEL_CONTEXT_CHARS`) is sent to the model. Change assistant behaviour in [`reply-prompt.md`](backend/features/conversation/reply-prompt.md).
+Type or speak, edit a statement, retry a failed reply, or resume the active chat after reload. A reply that was still being prepared when you reloaded is collected automatically. Each message uses one model call with the recent conversation, or a second one when the first draft breaks an interview rule (see `reply-review.js`). The model writes short private case notes before each reply, which are removed and not stored; very long conversations stay stored in full, and only the most recent part (`ADVDESK_MODEL_CONTEXT_CHARS`) is sent to the model. Change assistant behaviour in [`reply-prompt.md`](backend/features/conversation/reply-prompt.md).
 
 ## Code map
 
@@ -72,6 +72,7 @@ npm run test:e2e
 npm run test:e2e:dev
 npm run test:e2e:pages # The GitHub Pages build, with mocked model replies
 npm run check:llm # Optional live model call with fictional text
+npm run check:llm -- --replay # Print replies to a fictional interview, turn by turn
 ```
 
 API tests need local sockets. Browser checks use Chrome on port 3019, mocked replies and an in-memory database. They do not assess live legal/conversational quality. GitHub Actions runs build, lint and unit/API tests on every push and pull request.

@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 import { requestCompletion } from "./model-provider.js";
+import { reviewDraft, splitReply } from "./reply-review.js";
 
 export const CONVERSATION_VERSION = "conversation-1";
 // A user message is bounded by the composer; a reply by the model token limit.
@@ -126,7 +127,9 @@ export function modelMessages(
 
 /**
  * Ask the model for the next reply. `policy` is the text of reply-prompt.md and
- * `model` a configuration described in model-config.js.
+ * `model` a configuration described in model-config.js. The model writes private
+ * case notes before its reply; only the reply is returned. A draft that breaks the
+ * interview rules is sent back once, and kept if the second attempt fails.
  */
 export async function replyTo(
   turns,
@@ -134,17 +137,40 @@ export async function replyTo(
 ) {
   const recent = contextWindow(turnsSchema.parse(turns), contextChars);
   const timeout = AbortSignal.timeout(180000);
-  const { content, truncated } = await requestCompletion(
-    transport,
-    {
-      system: recent.omitted ? `${policy}\n\n${OMITTED_NOTE}` : policy,
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      messages: modelMessages(recent.turns, loadFile, vision),
-    },
-    model,
-  );
-  let reply = content.trim();
-  const cut = truncated || reply.length > REPLY_MAX - TRUNCATED_NOTE.length;
+  const messages = modelMessages(recent.turns, loadFile, vision);
+  const ask = async (extra = []) => {
+    const { content, truncated } = await requestCompletion(
+      transport,
+      {
+        system: recent.omitted ? `${policy}\n\n${OMITTED_NOTE}` : policy,
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+        messages: [...messages, ...extra],
+      },
+      model,
+    );
+    return { ...splitReply(content), content, truncated };
+  };
+  let draft = await ask();
+  const problems = draft.truncated ? [] : reviewDraft(draft);
+  if (problems.length) {
+    try {
+      const second = await ask([
+        { role: "assistant", content: draft.content },
+        {
+          role: "user",
+          content: `[Note from the app, not from the person. They have not seen that draft. Write it again for them, in the same format, keeping what is right and fixing this: ${problems.join(" ")} Do not mention this note.]`,
+        },
+      ]);
+      if (!second.truncated && reviewDraft(second).length < problems.length)
+        draft = second;
+    } catch (error) {
+      // The first draft is still a usable answer unless the request was cancelled.
+      if (signal?.aborted) throw error;
+    }
+  }
+  let reply = draft.reply;
+  const cut =
+    draft.truncated || reply.length > REPLY_MAX - TRUNCATED_NOTE.length;
   if (cut)
     reply = reply.slice(0, REPLY_MAX - TRUNCATED_NOTE.length) + TRUNCATED_NOTE;
   return { reply, truncated: cut, stage: "conversation" };
