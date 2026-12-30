@@ -122,64 +122,55 @@ export const HINDI = {
   "Save correction": "सुधार सेव करें",
   // The matter
   "Matter for your advocate": "वकील के लिए केस का ब्योरा",
-  "Writing the matter from your whole conversation. This can take a minute.":
-    "पूरी बातचीत से केस का ब्योरा लिखा जा रहा है। इसमें एक मिनट लग सकता है।",
-  "Making the English version say the same. This can take a minute.":
-    "अंग्रेज़ी वाला ब्योरा भी वैसा ही किया जा रहा है। इसमें एक मिनट लग सकता है।",
-  "Making the Hindi version say the same. This can take a minute.":
-    "हिन्दी वाला ब्योरा तैयार हो रहा है। इसमें एक मिनट लग सकता है।",
+  "Writing the matter… about a minute": "ब्योरा लिखा जा रहा है… लगभग एक मिनट",
+  "Updating the English version…": "अंग्रेज़ी वाला अपडेट हो रहा है…",
+  "Updating the Hindi version…": "हिन्दी वाला अपडेट हो रहा है…",
   "The matter took too long to write. Try again.":
     "ब्योरा लिखने में बहुत समय लगा। फिर से कोशिश करें।",
-  "You have said more since this was written. Write it again to include it.":
-    "इसके बाद आपने और बातें बताई हैं। उन्हें जोड़ने के लिए ब्योरा फिर से लिखवाएँ।",
-  "Your corrections are only in the English version, so only that one is sent. Update the Hindi one to send both.":
-    "आपके सुधार सिर्फ़ अंग्रेज़ी वाले ब्योरे में हैं, इसलिए अभी सिर्फ़ वही भेजा जाएगा। दोनों भेजने के लिए हिन्दी वाला अपडेट करें।",
-  "Your corrections are only in the Hindi version, so only that one is sent. Update the English one to send both.":
-    "आपके सुधार सिर्फ़ हिन्दी वाले ब्योरे में हैं, इसलिए अभी सिर्फ़ वही भेजा जाएगा। दोनों भेजने के लिए अंग्रेज़ी वाला अपडेट करें।",
-  "Update the English version first. Advocates are found from it.":
-    "पहले अंग्रेज़ी वाला ब्योरा अपडेट करें। वकील उसी से ढूँढे जाते हैं।",
-  "Compare the two versions. These figures may differ: {figures}.":
-    "दोनों ब्योरे मिला लें। ये आँकड़े अलग हो सकते हैं: {figures}",
-  "Check every line. Use Edit to correct anything wrong and fill in your name and phone.":
-    "हर लाइन देख लें। कुछ गलत हो तो सुधारें, और अपना नाम व फ़ोन नंबर भरें।",
-  "Edit the matter": "ब्योरा सुधारें",
-  "The matter": "केस का ब्योरा",
+  "You have said more since. Write it again to include it.":
+    "इसके बाद आपने और बातें बताई हैं। उन्हें जोड़ने के लिए फिर से लिखवाएँ।",
+  "Only the corrected English version is sent. Update the Hindi one to send both.":
+    "अभी सिर्फ़ सुधारा हुआ अंग्रेज़ी वाला भेजा जाएगा। दोनों भेजने के लिए हिन्दी वाला अपडेट करें।",
+  "Only the corrected Hindi version is sent. Update the English one to send both.":
+    "अभी सिर्फ़ सुधारा हुआ हिन्दी वाला भेजा जाएगा। दोनों भेजने के लिए अंग्रेज़ी वाला अपडेट करें।",
+  "Update the English version first.": "पहले अंग्रेज़ी वाला अपडेट करें।",
+  "These figures may differ between the two: {figures}.":
+    "दोनों में ये आँकड़े अलग हो सकते हैं: {figures}",
+  "Check every line and add your name and phone.":
+    "हर लाइन देख लें, और अपना नाम व फ़ोन भरें।",
   Version: "भाषा",
   Edit: "सुधारें",
   "Matter brief": "केस का ब्योरा",
   "Need an advocate?": "वकील चाहिए?",
-  "See the advocates near you who take this kind of case, and ask up to 3 for a private proposal. They see only an anonymous summary, which you check first. Your matter is not sent.":
-    "आपके पास के वे वकील देखें जो ऐसे केस लेते हैं, और 3 तक वकीलों से निजी प्रस्ताव माँगें। उन्हें सिर्फ़ बिना नाम का सारांश दिखेगा, जिसे पहले आप देखेंगे। आपका ब्योरा नहीं भेजा जाता।",
+  "Ask up to 3 for a private proposal. They see only an anonymous summary, which you check first.":
+    "3 तक वकीलों से निजी प्रस्ताव माँगें। उन्हें सिर्फ़ बिना नाम का सारांश दिखेगा, जिसे पहले आप देखेंगे।",
   "Choose an advocate": "वकील चुनें",
   "Send it to your advocate": "अपने वकील को भेजें",
-  "It goes in English and in Hindi, together.":
-    "यह अंग्रेज़ी और हिन्दी, दोनों में साथ जाता है।",
+  "In English and Hindi.": "अंग्रेज़ी और हिन्दी, दोनों में।",
   "What to send": "क्या भेजना है",
-  "Short version first": "पहले छोटा रूप",
+  "Short version": "छोटा रूप",
   "Full matter": "पूरा ब्योरा",
   "See what is sent": "देखें क्या भेजा जाएगा",
-  "Send this once you have spoken to the advocate, trust them, and they have confirmed that they do not act for the other side.":
-    "इसे तभी भेजें जब वकील से बात हो चुकी हो, आपको उन पर भरोसा हो, और उन्होंने बता दिया हो कि वे दूसरे पक्ष के वकील नहीं हैं।",
-  "No names, photos or facts that could hurt you. Check it before you send it. Tell your advocate the rest before they file or argue anything, or they cannot protect you.":
-    "इसमें नाम, फ़ोटो या आपको नुकसान पहुँचाने वाली बातें नहीं होनी चाहिए। भेजने से पहले देख लें। वकील कोर्ट में कुछ भी दें या कहें, उससे पहले उन्हें बाकी सब बता दें, वरना वे आपको बचा नहीं पाएँगे।",
+  "Only once you trust them and they confirm they don't act for the other side.":
+    "तभी, जब आपको भरोसा हो और वकील बता दें कि वे दूसरे पक्ष के नहीं हैं।",
+  "Leaves out names, photos and risky facts. Check it first. Tell them the rest before they file or argue anything.":
+    "इसमें नाम, फ़ोटो और जोखिम वाली बातें नहीं होतीं। पहले देख लें। वकील कोर्ट में कुछ दें या कहें, उससे पहले बाकी सब बता दें।",
   Share: "शेयर करें",
   "Save as PDF": "PDF सेव करें",
   Copy: "कॉपी करें",
-  "Copied. Paste it into a message to your advocate.":
-    "कॉपी हो गया। इसे वकील के मैसेज में पेस्ट करें।",
+  Copied: "कॉपी हो गया",
   "Could not copy. Select the text and copy it instead.":
     "कॉपी नहीं हुआ। टेक्स्ट चुनकर खुद कॉपी करें।",
   "Could not open sharing. Use Copy or Save as PDF.":
     "शेयर नहीं खुला। कॉपी करें या PDF सेव करें।",
-  "Save as PDF includes your shared photos ({count}). Copy and Share send the text only.":
-    "PDF में आपकी भेजी हुई फ़ोटो ({count}) भी जाती हैं। कॉपी और शेयर में सिर्फ़ टेक्स्ट जाता है।",
-  "Send this only to your advocate. It includes facts that could be used against you, so don't post it in a group or give it to the police or the other side.":
-    "इसे सिर्फ़ अपने वकील को भेजें। इसमें ऐसी बातें हैं जो आपके खिलाफ़ इस्तेमाल हो सकती हैं, इसलिए इसे किसी ग्रुप में न डालें और पुलिस या दूसरे पक्ष को न दें।",
+  "Only the PDF includes your photos ({count}).":
+    "फ़ोटो ({count}) सिर्फ़ PDF में जाती हैं।",
+  "Only for your advocate. It has facts that could be used against you, so never share it with the police, the other side or a group.":
+    "सिर्फ़ आपके वकील के लिए। इसमें ऐसी बातें हैं जो आपके खिलाफ़ जा सकती हैं, इसलिए इसे पुलिस, दूसरे पक्ष या किसी ग्रुप को कभी न दें।",
   "Update the English version": "अंग्रेज़ी वाला अपडेट करें",
   "Update the Hindi version": "हिन्दी वाला अपडेट करें",
   "Write the Hindi version": "हिन्दी वाला ब्योरा लिखवाएँ",
-  "Write it again (replaces your edits)":
-    "फिर से लिखवाएँ (आपके सुधार हट जाएँगे)",
+  "Write again (edits are lost)": "फिर से लिखवाएँ (सुधार हट जाएँगे)",
   "Try again": "फिर से कोशिश करें",
 };
 

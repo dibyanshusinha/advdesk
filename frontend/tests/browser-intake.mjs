@@ -275,7 +275,7 @@ try {
   await page.locator("#matter-edit").click();
   await page
     .locator("#matter-status")
-    .filter({ hasText: "only that one is sent" })
+    .filter({ hasText: "Only the corrected Hindi" })
     .waitFor();
   assert.equal(
     await page.locator(".matter-print .matter-version-print").count(),

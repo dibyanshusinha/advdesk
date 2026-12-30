@@ -819,6 +819,10 @@ button:disabled {
   border-left: 4px solid var(--amber);
 }
 
+.matter-paper-head > .btn {
+  margin-left: auto;
+}
+
 .matter-paper-head {
   display: flex;
   gap: 12px;

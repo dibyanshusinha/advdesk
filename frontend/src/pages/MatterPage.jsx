@@ -17,39 +17,29 @@ const HINDI_COVER =
 /** What the person should know about the two versions right now. */
 function statusOf({ matter, matterBusy, matterError }, t) {
   if (matterBusy === "english" && !matter?.corrected)
-    return t(
-      "Writing the matter from your whole conversation. This can take a minute.",
-    );
-  if (matterBusy === "english")
-    return t(
-      "Making the English version say the same. This can take a minute.",
-    );
-  if (matterBusy)
-    return t("Making the Hindi version say the same. This can take a minute.");
+    return t("Writing the matter… about a minute");
+  if (matterBusy === "english") return t("Updating the English version…");
+  if (matterBusy) return t("Updating the Hindi version…");
   // An error must not hide that the two versions disagree.
   const differ =
     matter?.corrected &&
     matter.hindi &&
     (matter.corrected === "hindi"
       ? t(
-          "Your corrections are only in the Hindi version, so only that one is sent. Update the English one to send both.",
+          "Only the corrected Hindi version is sent. Update the English one to send both.",
         )
       : t(
-          "Your corrections are only in the English version, so only that one is sent. Update the Hindi one to send both.",
+          "Only the corrected English version is sent. Update the Hindi one to send both.",
         ));
   if (matterError) return [t(matterError), differ].filter(Boolean).join(" ");
   if (matter?.stale)
-    return t(
-      "You have said more since this was written. Write it again to include it.",
-    );
+    return t("You have said more since. Write it again to include it.");
   if (differ) return differ;
   if (matter?.missing?.length)
-    return t("Compare the two versions. These figures may differ: {figures}.", {
+    return t("These figures may differ between the two: {figures}.", {
       figures: matter.missing.join(", "),
     });
-  return t(
-    "Check every line. Use Edit to correct anything wrong and fill in your name and phone.",
-  );
+  return t("Check every line and add your name and phone.");
 }
 
 export function MatterPage() {
@@ -94,7 +84,7 @@ export function MatterPage() {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
-      setNote("Copied. Paste it into a message to your advocate.");
+      setNote("Copied");
     } catch {
       setNote("Could not copy. Select the text and copy it instead.");
     }
@@ -123,7 +113,6 @@ export function MatterPage() {
           <div className="matter-columns">
             <div className="matter-paper">
               <div className="matter-paper-head">
-                <h2>{editing ? t("Edit the matter") : t("The matter")}</h2>
                 {matter.hindi && (
                   <div
                     className="languages"
@@ -180,14 +169,12 @@ export function MatterPage() {
                   <h2>{t("Need an advocate?")}</h2>
                   <p className="note">
                     {t(
-                      "See the advocates near you who take this kind of case, and ask up to 3 for a private proposal. They see only an anonymous summary, which you check first. Your matter is not sent.",
+                      "Ask up to 3 for a private proposal. They see only an anonymous summary, which you check first.",
                     )}
                   </p>
                   {only === "hindi" ? (
                     <p className="note">
-                      {t(
-                        "Update the English version first. Advocates are found from it.",
-                      )}
+                      {t("Update the English version first.")}
                     </p>
                   ) : (
                     <a
@@ -203,9 +190,7 @@ export function MatterPage() {
               <div>
                 <h2>{t("Send it to your advocate")}</h2>
                 {bodies.length > 1 && (
-                  <p className="note">
-                    {t("It goes in English and in Hindi, together.")}
-                  </p>
+                  <p className="note">{t("In English and Hindi.")}</p>
                 )}
                 {short && (
                   <fieldset className="matter-version">
@@ -217,7 +202,7 @@ export function MatterPage() {
                         checked={!full}
                         onChange={() => setFull(false)}
                       />
-                      {t("Short version first")}
+                      {t("Short version")}
                     </label>
                     <label>
                       <input
@@ -243,10 +228,10 @@ export function MatterPage() {
                 <p className="note">
                   {sendFull
                     ? t(
-                        "Send this once you have spoken to the advocate, trust them, and they have confirmed that they do not act for the other side.",
+                        "Only once you trust them and they confirm they don't act for the other side.",
                       )
                     : t(
-                        "No names, photos or facts that could hurt you. Check it before you send it. Tell your advocate the rest before they file or argue anything, or they cannot protect you.",
+                        "Leaves out names, photos and risky facts. Check it first. Tell them the rest before they file or argue anything.",
                       )}
                 </p>
                 {typeof navigator.share === "function" && (
@@ -280,10 +265,9 @@ export function MatterPage() {
                 </button>
                 {photos.length > 0 && (
                   <p className="note">
-                    {t(
-                      "Save as PDF includes your shared photos ({count}). Copy and Share send the text only.",
-                      { count: photos.length },
-                    )}
+                    {t("Only the PDF includes your photos ({count}).", {
+                      count: photos.length,
+                    })}
                   </p>
                 )}
                 <p className="note" role="status" hidden={!note}>
@@ -293,7 +277,7 @@ export function MatterPage() {
               {sendFull && (
                 <div className="matter-warning">
                   {t(
-                    "Send this only to your advocate. It includes facts that could be used against you, so don't post it in a group or give it to the police or the other side.",
+                    "Only for your advocate. It has facts that could be used against you, so never share it with the police, the other side or a group.",
                   )}
                 </div>
               )}
@@ -323,9 +307,7 @@ export function MatterPage() {
             disabled={Boolean(s.matterBusy)}
             onClick={a.writeMatter}
           >
-            {matter
-              ? t("Write it again (replaces your edits)")
-              : t("Try again")}
+            {matter ? t("Write again (edits are lost)") : t("Try again")}
           </button>
           <button
             className="btn subtle"
