@@ -1,6 +1,7 @@
 /**
  * Select and render dialogs for the current workspace operation.
  */
+import { textIn } from "../shared/hindi.js";
 import { useState } from "react";
 import { useWorkspace } from "../app/workspace-context.jsx";
 import { LanguagePicker } from "./LanguagePicker.jsx";
@@ -37,6 +38,7 @@ const CONSENT = {
 
 export function WorkspaceDialogs() {
   const { state: s, actions: a } = useWorkspace();
+  const t = textIn(s.preferences.language);
   const [editText, setEditText] = useState(s.statements[s.editIndex] || "");
   const consent = CONSENT[s.preferences.language] || CONSENT.english;
   const typeInstead = () => {
@@ -103,7 +105,7 @@ export function WorkspaceDialogs() {
         open={s.dialog === "settings"}
         onDismiss={() => a.setDialog(null)}
       >
-        <h2 id="settings-title">Settings</h2>
+        <h2 id="settings-title">{t("Settings")}</h2>
         <p>
           Language · <span lang="hi">भाषा</span>
         </p>
@@ -115,7 +117,7 @@ export function WorkspaceDialogs() {
             checked={s.preferences.voice}
             onChange={(event) => a.preference("voice", event.target.checked)}
           />
-          Spoken replies
+          {t("Spoken replies")}
         </label>
         <div className="actions">
           <button
@@ -123,7 +125,7 @@ export function WorkspaceDialogs() {
             id="settings-done"
             onClick={() => a.setDialog(null)}
           >
-            Done
+            {t("Done")}
           </button>
         </div>
       </Dialog>
@@ -133,16 +135,17 @@ export function WorkspaceDialogs() {
         open={s.dialog === "revision-conflict"}
         onDismiss={() => a.setDialog(null)}
       >
-        <h2 id="conflict-title">This account changed elsewhere</h2>
+        <h2 id="conflict-title">{t("This account changed elsewhere")}</h2>
         <p>
-          Compare the saved account with your text before continuing. Both
-          source versions remain in the local history.
+          {t(
+            "Compare the saved account with your text before continuing. Both source versions remain in the local history.",
+          )}
         </p>
-        <h3>Saved account</h3>
+        <h3>{t("Saved account")}</h3>
         <pre id="conflict-saved" style={{ whiteSpace: "pre-wrap" }}>
           {userText(s.conflictAccount?.turns || []).join("\n\n")}
         </pre>
-        <h3>Your text</h3>
+        <h3>{t("Your text")}</h3>
         <pre id="conflict-local" style={{ whiteSpace: "pre-wrap" }}>
           {userText(s.turns).join("\n\n")}
         </pre>
@@ -152,21 +155,21 @@ export function WorkspaceDialogs() {
             id="conflict-load"
             onClick={() => a.resolveConflict(true)}
           >
-            Use saved account
+            {t("Use saved account")}
           </button>
           <button
             className="btn primary"
             id="conflict-keep"
             onClick={() => a.resolveConflict(false)}
           >
-            Use my edited account
+            {t("Use my edited account")}
           </button>
           <button
             className="btn"
             id="conflict-cancel"
             onClick={() => a.setDialog(null)}
           >
-            Decide later
+            {t("Decide later")}
           </button>
         </div>
       </Dialog>
@@ -176,10 +179,15 @@ export function WorkspaceDialogs() {
         open={s.dialog === "new-conversation"}
         onDismiss={() => a.setDialog(null)}
       >
-        <h2 id="new-conversation-title">Start a new conversation?</h2>
+        <h2 id="new-conversation-title">{t("Start a new conversation?")}</h2>
         <p>
-          The current conversation will be deleted from this {place}. Copy
-          anything you want to keep first.
+          {browserOnly
+            ? t(
+                "The current conversation will be deleted from this browser. Copy anything you want to keep first.",
+              )
+            : t(
+                "The current conversation will be deleted from this computer. Copy anything you want to keep first.",
+              )}
         </p>
         <div className="actions">
           <button
@@ -187,14 +195,14 @@ export function WorkspaceDialogs() {
             id="new-conversation-cancel"
             onClick={() => a.setDialog(null)}
           >
-            Keep current conversation
+            {t("Keep current conversation")}
           </button>
           <button
             className="btn primary"
             id="new-conversation-confirm"
             onClick={a.confirmNewConversation}
           >
-            Delete and start new
+            {t("Delete and start new")}
           </button>
         </div>
       </Dialog>
@@ -204,7 +212,7 @@ export function WorkspaceDialogs() {
         open={s.dialog === "edit-dialog"}
         onDismiss={() => a.setDialog(null)}
       >
-        <h2 id="edit-title">Correct your statement</h2>
+        <h2 id="edit-title">{t("Correct your statement")}</h2>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -213,7 +221,7 @@ export function WorkspaceDialogs() {
         >
           <textarea
             id="edit-text"
-            aria-label="Corrected statement"
+            aria-label={t("Corrected statement")}
             maxLength="12000"
             rows="6"
             value={editText}
@@ -225,10 +233,10 @@ export function WorkspaceDialogs() {
               type="button"
               onClick={() => a.setDialog(null)}
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button className="btn primary" value="save">
-              Save correction
+              {t("Save correction")}
             </button>
           </div>
         </form>

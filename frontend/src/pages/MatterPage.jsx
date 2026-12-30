@@ -1,4 +1,5 @@
 /** Review, correct and share the matter brief written from the conversation. */
+import { textIn } from "../shared/hindi.js";
 import { useState } from "react";
 import { useWorkspace } from "../app/workspace-context.jsx";
 import { MatterDocument } from "../components/MatterDocument.jsx";
@@ -12,26 +13,44 @@ const COVER =
 
 const HINDI_COVER =
   "गोपनीय: वकील से कानूनी सलाह लेने के लिए तैयार किया गया।\nAI (AdvDesk) ने क्लाइंट की बताई बातों से लिखा है। अलग से जाँच नहीं हुई है।";
-const NAMES = { english: "English", hindi: "Hindi" };
 
 /** What the person should know about the two versions right now. */
-function statusOf({ matter, matterBusy, matterError }) {
+function statusOf({ matter, matterBusy, matterError }, t) {
   if (matterBusy === "english" && !matter?.corrected)
-    return "Writing the matter from your whole conversation. This can take a minute.";
+    return t(
+      "Writing the matter from your whole conversation. This can take a minute.",
+    );
+  if (matterBusy === "english")
+    return t(
+      "Making the English version say the same. This can take a minute.",
+    );
   if (matterBusy)
-    return `Making the ${NAMES[matterBusy]} version say the same. This can take a minute.`;
-  if (matterError) return matterError;
+    return t("Making the Hindi version say the same. This can take a minute.");
+  if (matterError) return t(matterError);
   if (matter?.stale)
-    return "You have said more since this was written. Write it again to include it.";
+    return t(
+      "You have said more since this was written. Write it again to include it.",
+    );
   if (matter?.corrected && matter.hindi)
-    return `Your corrections are only in the ${NAMES[matter.corrected]} version. Update the other one before you send it.`;
+    return matter.corrected === "hindi"
+      ? t(
+          "Your corrections are only in the Hindi version. Update the other one before you send it.",
+        )
+      : t(
+          "Your corrections are only in the English version. Update the other one before you send it.",
+        );
   if (matter?.missing?.length)
-    return `Compare the two versions. These figures may differ: ${matter.missing.join(", ")}.`;
-  return "Check every line. Use Edit to correct anything wrong and fill in your name and phone.";
+    return t("Compare the two versions. These figures may differ: {figures}.", {
+      figures: matter.missing.join(", "),
+    });
+  return t(
+    "Check every line. Use Edit to correct anything wrong and fill in your name and phone.",
+  );
 }
 
 export function MatterPage() {
   const { state: s, actions: a } = useWorkspace();
+  const t = textIn(s.preferences.language);
   const [note, setNote] = useState("");
   const [editing, setEditing] = useState(false);
   const [full, setFull] = useState(false);
@@ -86,17 +105,21 @@ export function MatterPage() {
       hidden={s.page !== "matter"}
     >
       <div className="matter-screen">
-        <h1 id="matter-title">Matter for your advocate</h1>
+        <h1 id="matter-title">{t("Matter for your advocate")}</h1>
         <p className="note" id="matter-status" role="status">
-          {statusOf(s)}
+          {statusOf(s, t)}
         </p>
         {matter && (
           <div className="matter-columns">
             <div className="matter-paper">
               <div className="matter-paper-head">
-                <h2>{editing ? "Edit the matter" : "The matter"}</h2>
+                <h2>{editing ? t("Edit the matter") : t("The matter")}</h2>
                 {matter.hindi && (
-                  <div className="languages" role="group" aria-label="Version">
+                  <div
+                    className="languages"
+                    role="group"
+                    aria-label={t("Version")}
+                  >
                     {LANGUAGES.map(({ id, label }) => (
                       <button
                         key={id}
@@ -123,13 +146,13 @@ export function MatterPage() {
                     setEditing(!editing);
                   }}
                 >
-                  {editing ? "Done" : "Edit"}
+                  {editing ? t("Done") : t("Edit")}
                 </button>
               </div>
               {editing ? (
                 <textarea
                   id="matter-text"
-                  aria-label="Matter brief"
+                  aria-label={t("Matter brief")}
                   lang={lang}
                   value={shown}
                   disabled={Boolean(s.matterBusy)}
@@ -144,32 +167,31 @@ export function MatterPage() {
             <div className="matter-side">
               {DIRECTORY && !s.matterBusy && (
                 <div className="matter-next">
-                  <h2>Need an advocate?</h2>
+                  <h2>{t("Need an advocate?")}</h2>
                   <p className="note">
-                    See the advocates near you who take this kind of case, and
-                    ask up to 3 for a private proposal. They see only an
-                    anonymous summary, which you check first. Your matter is not
-                    sent.
+                    {t(
+                      "See the advocates near you who take this kind of case, and ask up to 3 for a private proposal. They see only an anonymous summary, which you check first. Your matter is not sent.",
+                    )}
                   </p>
                   <a
                     className="btn primary"
                     id="matter-advocates"
                     href={advocateLink(DIRECTORY, matter.text)}
                   >
-                    Choose an advocate
+                    {t("Choose an advocate")}
                   </a>
                 </div>
               )}
               <div>
-                <h2>Send it to your advocate</h2>
+                <h2>{t("Send it to your advocate")}</h2>
                 {matter.hindi && (
                   <p className="note">
-                    It goes in English and in Hindi, together.
+                    {t("It goes in English and in Hindi, together.")}
                   </p>
                 )}
                 {short && (
                   <fieldset className="matter-version">
-                    <legend>What to send</legend>
+                    <legend>{t("What to send")}</legend>
                     <label>
                       <input
                         type="radio"
@@ -177,7 +199,7 @@ export function MatterPage() {
                         checked={!full}
                         onChange={() => setFull(false)}
                       />
-                      Short version first
+                      {t("Short version first")}
                     </label>
                     <label>
                       <input
@@ -186,13 +208,13 @@ export function MatterPage() {
                         checked={full}
                         onChange={() => setFull(true)}
                       />
-                      Full matter
+                      {t("Full matter")}
                     </label>
                   </fieldset>
                 )}
                 {!sendFull && (
                   <details id="matter-short">
-                    <summary>See what is sent</summary>
+                    <summary>{t("See what is sent")}</summary>
                     {language === "hindi" && shortHindi ? (
                       <MatterDocument text={shortHindi} lang="hi" />
                     ) : (
@@ -202,8 +224,12 @@ export function MatterPage() {
                 )}
                 <p className="note">
                   {sendFull
-                    ? "Send this once you have spoken to the advocate, trust them, and they have confirmed that they do not act for the other side."
-                    : "No names, photos or facts that could hurt you. Check it before you send it. Tell your advocate the rest before they file or argue anything, or they cannot protect you."}
+                    ? t(
+                        "Send this once you have spoken to the advocate, trust them, and they have confirmed that they do not act for the other side.",
+                      )
+                    : t(
+                        "No names, photos or facts that could hurt you. Check it before you send it. Tell your advocate the rest before they file or argue anything, or they cannot protect you.",
+                      )}
                 </p>
                 {typeof navigator.share === "function" && (
                   <button
@@ -213,7 +239,7 @@ export function MatterPage() {
                     disabled={Boolean(s.matterBusy)}
                     onClick={share}
                   >
-                    Share
+                    {t("Share")}
                   </button>
                 )}
                 <button
@@ -223,7 +249,7 @@ export function MatterPage() {
                   disabled={Boolean(s.matterBusy)}
                   onClick={() => window.print()}
                 >
-                  Save as PDF
+                  {t("Save as PDF")}
                 </button>
                 <button
                   className="btn"
@@ -232,24 +258,25 @@ export function MatterPage() {
                   disabled={Boolean(s.matterBusy)}
                   onClick={copy}
                 >
-                  Copy
+                  {t("Copy")}
                 </button>
                 {photos.length > 0 && (
                   <p className="note">
-                    Save as PDF includes your {photos.length} shared{" "}
-                    {photos.length === 1 ? "photo" : "photos"}. Copy and Share
-                    send the text only.
+                    {t(
+                      "Save as PDF includes your shared photos ({count}). Copy and Share send the text only.",
+                      { count: photos.length },
+                    )}
                   </p>
                 )}
                 <p className="note" role="status" hidden={!note}>
-                  {note}
+                  {t(note)}
                 </p>
               </div>
               {sendFull && (
                 <div className="matter-warning">
-                  Send this only to your advocate. It includes facts that could
-                  be used against you, so don't post it in a group or give it to
-                  the police or the other side.
+                  {t(
+                    "Send this only to your advocate. It includes facts that could be used against you, so don't post it in a group or give it to the police or the other side.",
+                  )}
                 </div>
               )}
             </div>
@@ -265,8 +292,10 @@ export function MatterPage() {
               onClick={a.matchMatter}
             >
               {matter.hindi
-                ? `Update the ${matter.corrected === "hindi" ? "English" : "Hindi"} version`
-                : "Write the Hindi version"}
+                ? matter.corrected === "hindi"
+                  ? t("Update the English version")
+                  : t("Update the Hindi version")
+                : t("Write the Hindi version")}
             </button>
           )}
           <button
@@ -276,7 +305,9 @@ export function MatterPage() {
             disabled={Boolean(s.matterBusy)}
             onClick={a.writeMatter}
           >
-            {matter ? "Write it again (replaces your edits)" : "Try again"}
+            {matter
+              ? t("Write it again (replaces your edits)")
+              : t("Try again")}
           </button>
           <button
             className="btn subtle"
@@ -284,7 +315,7 @@ export function MatterPage() {
             type="button"
             onClick={a.resume}
           >
-            Back to the conversation
+            {t("Back to the conversation")}
           </button>
         </div>
       </div>

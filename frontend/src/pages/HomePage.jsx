@@ -1,9 +1,11 @@
 /** Entry points for a new chat or the active conversation retained in this tab. */
+import { textIn } from "../shared/hindi.js";
 import { useWorkspace } from "../app/workspace-context.jsx";
 import { logOut } from "../browser/access.js";
 import { browserOnly } from "../shared/api.js";
 export function HomePage() {
   const { state: s, actions: a } = useWorkspace();
+  const t = textIn(s.preferences.language);
   return (
     <section
       id="welcome"
@@ -11,9 +13,11 @@ export function HomePage() {
       hidden={s.page !== "welcome"}
     >
       <div className="home-heading">
-        <p className="eyebrow">YOUR ADVDESK</p>
-        <h1 id="welcome-title">Let's talk it through.</h1>
-        <p className="note">Tell me what happened or what help you need.</p>
+        <p className="eyebrow">{t("YOUR ADVDESK")}</p>
+        <h1 id="welcome-title">{t("Let's talk it through.")}</h1>
+        <p className="note">
+          {t("Tell me what happened or what help you need.")}
+        </p>
       </div>
       <div className="home-ctas">
         <button
@@ -22,8 +26,8 @@ export function HomePage() {
           onClick={a.newConversation}
         >
           <span>
-            <strong>New conversation</strong>
-            <small>Speak or type at your own pace.</small>
+            <strong>{t("New conversation")}</strong>
+            <small>{t("Speak or type at your own pace.")}</small>
           </span>
           <span aria-hidden="true">↗</span>
         </button>
@@ -34,8 +38,8 @@ export function HomePage() {
           hidden={!s.turns.length}
         >
           <span>
-            <strong>Continue conversation</strong>
-            <small>Pick up where you left off.</small>
+            <strong>{t("Continue conversation")}</strong>
+            <small>{t("Pick up where you left off.")}</small>
           </span>
           <span aria-hidden="true">→</span>
         </button>
@@ -49,15 +53,15 @@ export function HomePage() {
               location.reload();
             }}
           >
-            Log out
+            {t("Log out")}
           </button>
         )}
       </div>
       {import.meta.env.DIRECTORY_PAGE && (
         <p className="home-advocate">
-          Are you an advocate?{" "}
+          {t("Are you an advocate?")}{" "}
           <a href={import.meta.env.DIRECTORY_PAGE}>
-            Log in or create your profile
+            {t("Log in or create your profile")}
           </a>
         </p>
       )}

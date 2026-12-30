@@ -1,12 +1,14 @@
 /**
  * Own the animated voice canvas and connect its interaction to workspace voice actions.
  */
+import { textIn } from "../shared/hindi.js";
 import { useEffect, useRef } from "react";
 import { draw } from "./voice-orb.js";
 import { useWorkspace } from "../app/workspace-context.jsx";
 
 export function VoiceOrb() {
   const { state: s, actions: a } = useWorkspace();
+  const t = textIn(s.preferences.language);
   const ref = useRef(null);
   const reduced = s.preferences.motion;
   useEffect(() => {
@@ -31,7 +33,9 @@ export function VoiceOrb() {
       type="button"
       className="orb main-orb orb-control"
       id="microphone"
-      aria-label={s.listening ? "Pause voice input" : "Resume voice input"}
+      aria-label={
+        s.listening ? t("Pause voice input") : t("Resume voice input")
+      }
       aria-describedby="voice-state"
       aria-pressed={s.listening}
       data-state={s.voiceMode}

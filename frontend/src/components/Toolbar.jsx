@@ -1,7 +1,9 @@
 /** The bar under the header: keep conversation navigation and settings within reach. */
+import { textIn } from "../shared/hindi.js";
 import { useWorkspace } from "../app/workspace-context.jsx";
 export function Toolbar() {
   const { state: s, actions: a } = useWorkspace();
+  const t = textIn(s.preferences.language);
   return (
     <div className="toolbar" hidden={s.page === "welcome"}>
       <button
@@ -12,8 +14,8 @@ export function Toolbar() {
         }
         aria-label={
           s.page === "matter"
-            ? "Back to the conversation"
-            : "Pause and return Home"
+            ? t("Back to the conversation")
+            : t("Pause and return Home")
         }
       >
         ←

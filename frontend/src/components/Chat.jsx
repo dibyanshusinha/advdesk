@@ -1,6 +1,7 @@
 /**
  * Render conversation turns, shared photos, scrolling and message edit/delete controls.
  */
+import { textIn } from "../shared/hindi.js";
 import { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "../app/workspace-context.jsx";
 import { photoUrl } from "../shared/api.js";
@@ -8,6 +9,7 @@ import { languageOf } from "../features/voice/languages.js";
 
 export function Chat() {
   const { state: s, actions: a } = useWorkspace();
+  const t = textIn(s.preferences.language);
   const [menu, setMenu] = useState(null);
   const ref = useRef(null),
     follow = useRef(true);
@@ -22,7 +24,7 @@ export function Chat() {
       className="chat"
       id="chat"
       role="log"
-      aria-label="Conversation"
+      aria-label={t("Conversation")}
       aria-live="polite"
       onScroll={() => {
         const el = ref.current;
@@ -39,7 +41,7 @@ export function Chat() {
               key={offset}
             >
               <strong>
-                {turn.role === "user" ? "YOU" : "ADVDESK · AI ASSISTANT"}
+                {turn.role === "user" ? t("YOU") : t("ADVDESK · AI ASSISTANT")}
               </strong>
               {turn.attachments?.length > 0 && (
                 <div className="turn-photos">
@@ -47,7 +49,7 @@ export function Chat() {
                     <img
                       key={id}
                       src={photoUrl(s.sessionId, id)}
-                      alt={`Shared photo ${i + 1}`}
+                      alt={t("Shared photo {number}", { number: i + 1 })}
                       loading="lazy"
                     />
                   ))}
@@ -59,7 +61,7 @@ export function Chat() {
                   <details className="turn-menu" open={menu === index}>
                     <summary
                       className="turn-control"
-                      aria-label="Message actions"
+                      aria-label={t("Message actions")}
                       onClick={(event) => {
                         event.preventDefault();
                         setMenu(menu === index ? null : index);
@@ -87,7 +89,7 @@ export function Chat() {
                             a.editStatement(userIndex);
                           }}
                         >
-                          Edit statement
+                          {t("Edit statement")}
                         </button>
                       )}
                       <button
@@ -97,7 +99,7 @@ export function Chat() {
                           a.deleteMessage(index);
                         }}
                       >
-                        Delete message
+                        {t("Delete message")}
                       </button>
                     </div>
                   </details>
@@ -105,7 +107,7 @@ export function Chat() {
                 <button
                   type="button"
                   className="turn-control"
-                  aria-label="Play message"
+                  aria-label={t("Play message")}
                   onClick={() => a.play(turn.content)}
                 >
                   <svg
