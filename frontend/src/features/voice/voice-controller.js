@@ -9,9 +9,10 @@ import { languageOf } from "./languages.js";
 import {
   allowSound,
   canReadAloud,
+  loadKeptVoice,
   loadOwnVoice,
   onOwnVoice,
-  ownVoiceKept,
+  loadVoiceFor,
   speakWithOwnVoice,
 } from "./own-voice.js";
 import { canUseBrowserVoice, speakWithBrowser } from "./speakers.js";
@@ -84,7 +85,10 @@ export function createVoiceController({ get, update, add, respond }) {
           else if (mine()) readWithBrowser();
         },
       });
-    } else readWithBrowser();
+    } else {
+      if (get().preferences.voice) loadVoiceFor(text);
+      readWithBrowser();
+    }
     function readWithBrowser() {
       if (!canUseBrowserVoice())
         return unavailable(
@@ -201,12 +205,12 @@ export function createVoiceController({ get, update, add, respond }) {
   function prepare() {
     if (!get().preferences.voice) return;
     allowSound();
-    loadOwnVoice();
+    loadOwnVoice(get().preferences.language);
   }
   onOwnVoice(({ state, percent }) =>
     update({ ownVoice: state, ownVoicePercent: percent ?? 0 }),
   );
-  if (get().preferences.voice && ownVoiceKept()) loadOwnVoice();
+  if (get().preferences.voice) loadKeptVoice(get().preferences.language);
   return {
     stop,
     speak(text) {
@@ -253,6 +257,7 @@ export function createVoiceController({ get, update, add, respond }) {
     },
     preferenceChanged(key) {
       if (key === "language") {
+        if (get().preferences.voice) loadKeptVoice(get().preferences.language);
         if (!listening) return;
         // Listen again in the new language; words already captured are still sent.
         pauseCapture();

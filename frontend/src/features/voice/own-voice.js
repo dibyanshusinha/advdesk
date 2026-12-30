@@ -1,43 +1,66 @@
 /**
- * AdvDesk's own voice, made on the person's device by /voice/worker.js. The first use
- * downloads the voice (about 125 MB) and the browser keeps it. Until it is ready, and on
- * devices too slow for it, speakers.js reads replies with the browser's voice instead.
+ * AdvDesk's own voice, made on the person's device by /voice/worker.js. It has one model
+ * for English letters (also used for Hinglish) and one for Hindi script. The first use of
+ * each downloads it and the browser keeps it. Until it is ready, and on devices too slow
+ * for it, speakers.js reads replies with the browser's voice instead.
  */
-const REVISION = "d0c0c79b7712256a32d691c67f20b8ae2e020d00";
-const BUNDLE = {
-  url: `https://huggingface.co/spaces/KevinAHM/pocket-tts-web/resolve/${REVISION}/onnx/english_2026-04`,
-  models: {
-    text: "text_conditioner_int8.onnx",
-    main: "flow_lm_main_int8.onnx",
-    flow: "flow_lm_flow_int8.onnx",
-    decoder: "mimi_decoder_int8.onnx",
+const HUGGING_FACE = "https://huggingface.co";
+const MODELS = {
+  latin: {
+    url: `${HUGGING_FACE}/spaces/KevinAHM/pocket-tts-web/resolve/d0c0c79b7712256a32d691c67f20b8ae2e020d00/onnx/english_2026-04`,
+    models: {
+      text: "text_conditioner_int8.onnx",
+      main: "flow_lm_main_int8.onnx",
+      flow: "flow_lm_flow_int8.onnx",
+      decoder: "mimi_decoder_int8.onnx",
+    },
+    bytes: 125360000,
+    // Voice Studio's embedding of the advocate's designed reference clip.
+    voice: { url: "advocate-english.f32", shape: [1, 118, 1024] },
+    endAbove: -4,
+    temperature: 0.7,
+    gain: 1,
   },
-  bytes: 125360000,
-  // The voice itself: Voice Studio's embedding of the advocate's reference clip.
-  voice: { file: "advocate.f32", shape: [1, 125, 1024] },
-  endAbove: -4,
-  temperature: 0.7,
+  hindi: {
+    url: `${HUGGING_FACE}/saryps-labs/pocket-tts-hindi/resolve/6bff9c1e776bb90c68dd05c2467c62d1ecdf1b51/onnx`,
+    models: {
+      text: "text_conditioner.onnx",
+      main: "flow_lm_main_int8.onnx",
+      flow: "flow_lm_flow_int8.onnx",
+      decoder: "mimi_decoder_int8.onnx",
+    },
+    bytes: 200390809,
+    voice: { url: "advocate-hindi.f32", shape: [1, 121, 1024] },
+    states: "hindi-states.json",
+    clauses: true,
+    flatConditioning: true,
+    framesAfterEnd: 3,
+    endAbove: -1,
+    temperature: 0.3,
+    // This model runs loud.
+    gain: 0.8,
+  },
 };
 const RATE = 24000;
-const READY_FLAG = "advdesk-own-voice";
 const FIRST_SOUND_MS = 10000;
+const keptFlag = (name) => `advdesk-own-voice-${name}`;
 
-let worker,
-  context,
-  state = "off", // off, loading, ready or unavailable
+let context,
   requests = 0,
   current = null;
+// Per model: { worker, state } with state loading, ready or unavailable.
+const engines = {};
 const listeners = new Set();
 
 const publish = (value) => {
   for (const listener of listeners) listener(value);
 };
-/** Follow the download: { state, percent }. */
+/** Follow a download: { state, percent }. */
 export const onOwnVoice = (listener) => listeners.add(listener);
 
-/** The model reads English letters only; Hindi script goes to the browser's voice. */
+const modelFor = (text) => (/[\u0900-\u097f]/.test(text) ? "hindi" : "latin");
 export const canReadAloud = (text) =>
-  state === "ready" && !/[\u0900-\u097f]/.test(text);
+  engines[modelFor(text)]?.state === "ready";
 
 /** Browsers only allow sound after a tap, so call this from the person's own action. */
 export function allowSound() {
@@ -47,19 +70,24 @@ export function allowSound() {
   if (context.state !== "running") context.resume().catch(() => {});
 }
 
-/** Whether an earlier visit already downloaded the voice. */
-export function ownVoiceKept() {
+/** Load what an earlier visit already downloaded for this language. */
+export function loadKeptVoice(language) {
+  const name = language === "hindi" ? "hindi" : "latin";
   try {
-    return localStorage.getItem(READY_FLAG) === REVISION;
+    if (localStorage.getItem(keptFlag(name)) === MODELS[name].url) load(name);
   } catch {
-    return false;
+    /* It loads when the voice is first needed. */
   }
 }
 
-/** Start getting the voice ready, once. */
-export function loadOwnVoice() {
+/** Start getting the voice ready for a language, or for the script of a text. */
+export const loadOwnVoice = (language) =>
+  load(language === "hindi" ? "hindi" : "latin");
+export const loadVoiceFor = (text) => load(modelFor(text));
+
+function load(name) {
   if (
-    state !== "off" ||
+    engines[name] ||
     !window.isSecureContext ||
     !window.Worker ||
     !window.WebAssembly ||
@@ -67,42 +95,43 @@ export function loadOwnVoice() {
     navigator.connection?.saveData
   )
     return;
-  state = "loading";
-  publish({ state, percent: 0 });
+  const model = MODELS[name];
   const base = new URL("voice/", document.baseURI);
+  const engine = (engines[name] = { state: "loading" });
+  publish({ state: "loading", percent: 0 });
   const fail = () => {
-    worker?.terminate();
-    worker = null;
-    state = "unavailable";
-    publish({ state });
-    current?.fail();
+    engine.worker?.terminate();
+    engine.worker = null;
+    engine.state = "unavailable";
+    publish({ state: "unavailable" });
+    if (current?.engine === engine) current.fail();
   };
-  worker = new Worker(new URL("worker.js", base));
-  worker.onerror = fail;
+  engine.worker = new Worker(new URL("worker.js", base));
+  engine.worker.onerror = fail;
   let percent = 0;
-  worker.onmessage = ({ data }) => {
+  engine.worker.onmessage = ({ data }) => {
     if (data.type === "progress") {
       const next = Math.min(99, Math.floor((data.loaded / data.total) * 100));
-      if (next !== percent) publish({ state, percent: (percent = next) });
+      if (next !== percent)
+        publish({ state: "loading", percent: (percent = next) });
     } else if (data.type === "ready") {
-      state = "ready";
-      publish({ state });
+      engine.state = "ready";
+      publish({ state: "ready" });
       try {
-        localStorage.setItem(READY_FLAG, REVISION);
+        localStorage.setItem(keptFlag(name), model.url);
       } catch {
         /* The next visit starts loading when the voice is first needed. */
       }
     } else if (data.type === "error" && data.id === undefined) fail();
     else if (data.id === current?.id) current.receive(data);
   };
-  worker.postMessage({
+  const local = (file) => file && new URL(file, base).href;
+  engine.worker.postMessage({
     type: "load",
     bundle: {
-      ...BUNDLE,
-      voice: {
-        url: new URL(BUNDLE.voice.file, base).href,
-        shape: BUNDLE.voice.shape,
-      },
+      ...model,
+      states: local(model.states),
+      voice: { ...model.voice, url: local(model.voice.url) },
     },
   });
 }
@@ -113,6 +142,7 @@ export function loadOwnVoice() {
  */
 export function speakWithOwnVoice(text, { done, failed }) {
   const id = ++requests;
+  const engine = engines[modelFor(text)];
   const sources = new Set();
   let over = false,
     complete = false,
@@ -122,7 +152,7 @@ export function speakWithOwnVoice(text, { done, failed }) {
     over = true;
     clearTimeout(slow);
     if (current === request) current = null;
-    worker?.postMessage({ type: "stop" });
+    engine.worker?.postMessage({ type: "stop" });
     for (const source of sources) source.stop();
   };
   const fail = () => {
@@ -140,6 +170,7 @@ export function speakWithOwnVoice(text, { done, failed }) {
   };
   const request = {
     id,
+    engine,
     fail,
     receive({ type, data, speed }) {
       if (over) return;
@@ -147,7 +178,7 @@ export function speakWithOwnVoice(text, { done, failed }) {
       if (type === "end") {
         complete = true;
         // Speech made slower than it is spoken would stutter: leave it to the browser.
-        if (speed < 1.1) state = "unavailable";
+        if (speed < 1.1) engine.state = "unavailable";
         return finish();
       }
       clearTimeout(slow);
@@ -171,6 +202,9 @@ export function speakWithOwnVoice(text, { done, failed }) {
   allowSound();
   context
     .resume()
-    .then(() => over || worker.postMessage({ type: "speak", id, text }), fail);
+    .then(
+      () => over || engine.worker.postMessage({ type: "speak", id, text }),
+      fail,
+    );
   return stop;
 }

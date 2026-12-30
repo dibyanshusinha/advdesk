@@ -3,7 +3,8 @@ export const LANGUAGES = ["english", "hindi", "hinglish"];
 
 const CHOICE = {
   english: "English",
-  hindi: "Hindi, written in Devanagari",
+  hindi:
+    "Hindi, written in Devanagari, including English words and short forms (एफ़आईआर, बेल, व्हाट्सऐप)",
   hinglish:
     "Hinglish: everyday spoken Hindi mixed with common English words, written in English letters",
 };
