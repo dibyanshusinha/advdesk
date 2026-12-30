@@ -21,8 +21,8 @@ test("the chosen language reaches the model", async () => {
       },
       language,
     });
-  await ask("hinglish");
+  await ask("hindi");
   await ask(undefined);
-  assert.match(systems[0], /^POLICY[\s\S]*chose Hinglish/);
+  assert.match(systems[0], /^POLICY[\s\S]*chose Hindi/);
   assert.equal(systems[1], "POLICY");
 });

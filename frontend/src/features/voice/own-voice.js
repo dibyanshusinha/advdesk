@@ -1,6 +1,6 @@
 /**
  * AdvDesk's own voice, made on the person's device by /voice/worker.js. It has one model
- * for English letters (also used for Hinglish) and one for Hindi script. The first use of
+ * for English and one for Hindi script. The first use of
  * each downloads it and the browser keeps it. A reply waits for that rather than being
  * read in another voice; the greetings are ready-made clips, so they play at once.
  */

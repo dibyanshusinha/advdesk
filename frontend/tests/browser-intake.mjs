@@ -427,10 +427,11 @@ try {
   await languageContext.route("**/voice/worker.js", (route) =>
     route.fulfill({
       contentType: "text/javascript",
-      body: `self.onmessage = ({ data: { type, id, text } }) => {
+      body: `self.onmessage = ({ data: { type, id, bundle } }) => {
         if (type === "load") {
           postMessage({ type: "progress", loaded: 1, total: 4 });
-          setTimeout(() => postMessage({ type: "ready" }), 1500);
+          // Slower than the 3.5 s pause that ends a spoken turn, so the English reply waits.
+          setTimeout(() => postMessage({ type: "ready" }), bundle.url.includes("hindi") ? 100 : 5000);
         }
         if (type !== "speak") return;
         postMessage({ type: "audio", id, data: new Float32Array(4800) });
@@ -441,6 +442,8 @@ try {
   await languageContext.addInitScript(() => {
     window.recognitions = [];
     window.downloads = [];
+    if (!localStorage.getItem("advdesk-preferences"))
+      localStorage.setItem("advdesk-preferences", '{"language":"hinglish"}');
     // Keep what the stand-in voice is asked to say.
     const said = [];
     const post = Worker.prototype.postMessage;
@@ -486,9 +489,14 @@ try {
     });
   }
   await spoken.locator("#microphone").click();
+  // An earlier Hinglish choice carries over as Hindi.
+  await spoken
+    .locator('#consent-language [aria-pressed="true"]')
+    .filter({ hasText: "हिन्दी" })
+    .waitFor();
   await spoken
     .locator("#consent-language")
-    .getByRole("button", { name: "Hinglish" })
+    .getByRole("button", { name: "हिन्दी" })
     .click();
   if (process.env.ADVDESK_SCREENSHOTS)
     await spoken.screenshot({
@@ -498,7 +506,7 @@ try {
   assert.deepEqual(await spoken.evaluate(() => window.downloads), []);
   await spoken.locator("#consent-start").click();
   assert.equal(await spoken.evaluate(() => window.downloads.length), 1);
-  // The greeting is read in Hinglish, then listening starts by itself.
+  // The greeting is read in Hindi, then listening starts by itself.
   await spoken.waitForFunction(() => window.recognitions.length === 1);
   // Changing the language while listening keeps what was already said.
   await spoken.evaluate(() => {
@@ -516,18 +524,18 @@ try {
   const languageBody = (await languageReply).postDataJSON();
   assert.equal(languageBody.language, "english");
   assert.equal(languageBody.turns[0].content, "मेरा phone चोरी हो गया");
-  // The reply waits for the voice if it must, then listening starts again.
+  const state = spoken.locator("#voice-state");
+  // The reply waits for the English voice, then listening starts again.
+  await state.filter({ hasText: "Voice is getting ready" }).waitFor();
+  assert.equal(await spoken.locator("#interrupt").innerText(), "Tap to talk");
   await spoken.waitForFunction(() => window.recognitions.length === 3);
   assert.deepEqual(await spoken.evaluate(() => window.recognitions), [
     "hi-IN",
     "en-IN",
     "en-IN",
   ]);
-  const state = spoken.locator("#voice-state");
-  // Hindi script has its own model, so playing it waits for that one.
+  // Hindi script is read by its own model.
   await spoken.getByLabel("Play message").nth(1).click();
-  await state.filter({ hasText: "Voice is getting ready" }).waitFor();
-  assert.equal(await spoken.locator("#interrupt").innerText(), "Tap to talk");
   await state.filter({ hasText: "AdvDesk is speaking" }).waitFor();
   await state.filter({ hasText: "Your turn" }).waitFor();
   // Everything was said by the own voice, the greeting from its clip.
@@ -536,7 +544,7 @@ try {
   );
   assert.deepEqual(said, [
     "Keep the payment record. What delivery date was agreed?",
-    "मेरा phone चोरी हो गया",
+    "मेरा फ़ोन चोरी हो गया",
   ]);
   assert.equal(await spoken.evaluate(() => window.browserSpoke.length), 0);
   await languageContext.close();

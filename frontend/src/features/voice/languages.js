@@ -11,17 +11,10 @@ export const LANGUAGES = [
   {
     id: "hindi",
     label: "हिन्दी",
+    // Also understands the English words people mix in.
     recognition: "hi-IN",
     clip: "greeting-hindi.wav",
     intro: "नमस्ते, मैं आपकी मदद के लिए यहाँ हूँ। क्या हुआ, बताइए।",
-  },
-  {
-    id: "hinglish",
-    label: "Hinglish",
-    // Hindi recognition also understands the English words people mix in.
-    recognition: "hi-IN",
-    clip: "greeting-hinglish.wav",
-    intro: "Namaste, main aapki help ke liye yahan hoon. Kya hua, bataiye.",
   },
 ];
 export const languageOf = (id) =>

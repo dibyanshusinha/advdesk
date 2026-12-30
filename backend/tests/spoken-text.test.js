@@ -24,7 +24,14 @@ test("Hindi figures are written out as people say them", () => {
   assert.equal(spokenText("50% दीजिए"), "पचास प्रतिशत दीजिए");
 });
 
-test("English and Hinglish keep their figures, with rupees after the amount", () => {
+test("English words inside Hindi are given in Hindi script", () => {
+  assert.equal(
+    spokenText("FIR की copy और Payment का record रखिए।"),
+    "एफ़ आई आर की कॉपी और पेमेंट का रिकॉर्ड रखिए।",
+  );
+});
+
+test("English keeps its figures, with rupees after the amount", () => {
   assert.equal(
     spokenText("Ask for ₹10,000 or Rs. 2 lakh under section 106."),
     "Ask for 10,000 rupees or 2 lakh rupees under section 106.",
