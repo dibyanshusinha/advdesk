@@ -10,11 +10,11 @@ export const Logo = () => (
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <g stroke="#0B1F33">
+      <g stroke="var(--ink)">
         <path d="M20 95H72M35 115V107H55" />
         <path d="M180 95H128M165 115V107H145" />
       </g>
-      <g stroke="#B8892D">
+      <g stroke="var(--blue)">
         <path d="M90 40H110L105 55H95Z" />
         <path d="M95 62H105L116 120 100 140 84 120Z" />
       </g>

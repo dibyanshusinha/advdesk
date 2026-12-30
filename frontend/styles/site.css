@@ -57,7 +57,7 @@ a {
   display: flex;
   gap: 8px;
   align-items: center;
-  color: #0b1f33;
+  color: var(--blue);
   font-size: 20px;
   text-decoration: none;
 }
