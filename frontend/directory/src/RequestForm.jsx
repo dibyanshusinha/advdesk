@@ -4,6 +4,7 @@
  */
 import { useState } from "react";
 import { maskContact } from "../../src/shared/mask.js";
+import { title } from "./Advocate.jsx";
 import { client } from "./api.js";
 import { ErrorText } from "./ErrorText.jsx";
 import { LoginFields, enter } from "./SignIn.jsx";
@@ -56,7 +57,7 @@ export function RequestForm({
       <button className="back" onClick={back}>
         ← Back to advocates
       </button>
-      <h1>Request {advocate.name}</h1>
+      <h1>Request {title(advocate)}</h1>
       <p className="note">
         They have 24 hours to send you a private proposal with their fee and
         time, or decline. You can ask up to 3 advocates and compare.

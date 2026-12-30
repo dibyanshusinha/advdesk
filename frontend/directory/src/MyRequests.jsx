@@ -1,6 +1,6 @@
 /** The client's requests: wait for proposals, compare prices, choose one, then pay. */
 import { client } from "./api.js";
-import { AdvocateFacts, ContactLinks } from "./Advocate.jsx";
+import { AdvocateFacts, ContactLinks, title } from "./Advocate.jsx";
 import { ErrorText } from "./ErrorText.jsx";
 import { ProposalDetails, rupees } from "./Proposal.jsx";
 import { useAction } from "./use-action.js";
@@ -20,7 +20,7 @@ const STATUS = {
   declined: () => "Cannot take your case.",
   withdrawn: () => "You withdrew this request.",
   closed: () => "Closed, because you chose another advocate.",
-  chosen: () => "You accepted this price. Pay to connect with the advocate.",
+  chosen: () => "You accepted this price. Pay to see who the advocate is.",
   connected: () => "You are connected with this advocate.",
 };
 const OPEN = ["waiting", "accepted", "chosen", "connected"];
@@ -72,7 +72,7 @@ export function MyRequests({ mine, setMine, end, busy: ending, options }) {
             <tbody>
               {proposals.map(({ id, advocate, proposal }) => (
                 <tr key={id}>
-                  <td>{advocate.name}</td>
+                  <td>{title(advocate)}</td>
                   <td>{rupees(proposal.price)}</td>
                   <td>{proposal.otherCosts}</td>
                   <td>{proposal.time}</td>
@@ -147,8 +147,8 @@ export function MyRequests({ mine, setMine, end, busy: ending, options }) {
           {request.status === "accepted" && request.proposal && (
             <p className="note">
               You pay AdvDesk, and AdvDesk pays the advocate. Once you have
-              paid, you and the advocate see each other&apos;s contact details
-              and your other requests close.
+              paid, you see who the advocate is, you both see each other&apos;s
+              contact details and your other requests close.
             </p>
           )}
         </article>
@@ -184,8 +184,8 @@ function Payment({ request, busy, open, pay }) {
         Pay {rupees(request.proposal.price)} (test)
       </button>
       <p className="note">
-        You see each other&apos;s contact details once you pay. This is a test:
-        no money moves and no card is asked.
+        You see the advocate&apos;s name and contact details once you pay. This
+        is a test: no money moves and no card is asked.
       </p>
     </div>
   );

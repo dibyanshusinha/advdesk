@@ -116,13 +116,14 @@ try {
   await client.getByRole("heading", { name: "Check two things" }).waitFor();
   await client.getByLabel("City").fill("Khunti, Jharkhand");
   await client.getByRole("button", { name: "Show advocates" }).click();
-  await client.getByRole("heading", { name: "Asha Example" }).waitFor();
+  await client.getByRole("heading", { name: /^Advocate \d+$/ }).waitFor();
   await client.getByText(/\d+ km away/).waitFor();
   assert.equal(await client.getByText("98765").count(), 0);
   await shoot(client, "6-list");
   // The browser's Back closes a profile and keeps the list.
   await client.getByRole("button", { name: "View profile" }).click();
-  await client.getByText("JH/123/2009").waitFor();
+  await client.getByText("once you accept a price and pay").waitFor();
+  assert.equal(await client.getByText(/Asha|JH\/123/).count(), 0);
   await shoot(client, "7-profile");
   await client.goBack();
   await client.getByRole("button", { name: "Send request" }).click();
@@ -191,6 +192,7 @@ try {
   await client.getByRole("button", { name: "Pay ₹20,000 (test)" }).click();
   await client.getByText("Paid ₹20,000").waitFor();
   await client.getByRole("link", { name: "+91 98765 43210" }).waitFor();
+  await client.getByRole("heading", { name: "Asha Example" }).waitFor();
   await shoot(client, "11-chosen");
   await advocate.reload();
   await advocate.getByText("Client Example").waitFor();
@@ -220,7 +222,7 @@ try {
   await advocate.getByLabel("Your email").waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "Advocate directory browser checks passed: signup, approval, a matter's list, requests, proposals, choosing, one final price, test payment, admin search, settings, deletion and phone layout.",
+    "Advocate directory browser checks passed: signup, approval, a matter's list, requests, proposals, choosing, anonymous advocates, one final price, test payment, admin search, settings, deletion and phone layout.",
   );
 } finally {
   await browser?.close();

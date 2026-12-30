@@ -19,6 +19,7 @@ import {
   MAX_CITIES,
   MAX_PRACTICES,
   PRACTICES,
+  anonymousProfile,
   contactDetails,
   enrolmentKey,
   needsReview,
@@ -144,9 +145,9 @@ export function createDirectoryController(
     };
   };
 
-  const card = ({ id, profile, verifiedAt }) => ({
+  const card = ({ id, profile, verifiedAt }, identified) => ({
     id,
-    ...publicProfile(profile),
+    ...(identified ? publicProfile : anonymousProfile)(profile),
     years: yearsSince(profile.enrolmentDate, now()),
     checkedOn: verifiedAt && new Date(verifiedAt).toISOString().slice(0, 10),
   });
@@ -302,7 +303,7 @@ export function createDirectoryController(
     );
     const end = cursor.start + PAGE;
     const nearCard = ({ city, km, ...advocate }) => ({
-      ...card(advocate),
+      ...card(advocate, forAdmin),
       near: { city, km },
       ...(forAdmin && { contact: contactDetails(advocate.profile) }),
     });

@@ -3,7 +3,8 @@
  * they can see the answers on any device. The first request opens their case. The server
  * learns only what the client typed in the request form. An advocate sees the kind of
  * case, the city and the note; name and phone numbers are exchanged once the client
- * has chosen that advocate and paid. The client gets one price, never its two parts.
+ * has chosen that advocate and paid. Until then the
+ * client does not learn who the advocate is. The client gets one price, never its parts.
  */
 import express from "express";
 import { z } from "zod";
@@ -11,7 +12,7 @@ import { MAX_OPEN, MAX_REQUESTS } from "../../../db/case-requests.js";
 import { maskContact } from "../../../frontend/src/shared/mask.js";
 import { whoFits } from "./matching.js";
 import { parse } from "./parse.js";
-import { contactDetails, line, phoneNumber } from "./profile.js";
+import { contactDetails, hideIdentity, line, phoneNumber } from "./profile.js";
 import { createRateLimit } from "./rate-limit.js";
 
 const HOUR = 3_600_000;
@@ -24,7 +25,7 @@ const REFUSED = {
 };
 
 /**
- * caseSchema: { practice, place }. card: the public view of an advocate.
+ * caseSchema: { practice, place }. card(advocate, identified): how clients see an advocate.
  * Mount it where only a signed-in client can reach it, as req.account.
  */
 export function createClientCase(store, { now, caseSchema, card, testMoney }) {
@@ -40,6 +41,17 @@ export function createClientCase(store, { now, caseSchema, card, testMoney }) {
     advocateId: z.number().int().min(1).max(2_000_000_000),
   });
 
+  /** An advocate who signs a proposal stays anonymous until they are connected. */
+  const anonymous = (proposal, profile) =>
+    proposal && {
+      ...proposal,
+      ...Object.fromEntries(
+        ["approach", "covers", "otherCosts", "time"].map((field) => [
+          field,
+          hideIdentity(proposal[field], profile),
+        ]),
+      ),
+    };
   /** The proposal as the client sees it, once it has a price. `at` names this price. */
   const priced = (proposal, charge) => {
     if (!proposal || (testMoney && !charge)) return undefined;
@@ -55,21 +67,30 @@ export function createClientCase(store, { now, caseSchema, card, testMoney }) {
     res.json({
       ...found,
       requests: found.requests.map(
-        ({ profile, verified, verifiedAt, charge, payment, ...request }) => ({
-          ...request,
-          proposal: priced(request.proposal, charge),
-          payment: payment && {
-            price: payment.price,
-            paidAt: payment.paidAt,
-            test: payment.test,
-          },
-          verified,
-          advocate: card({ id: request.advocateId, profile, verifiedAt }),
-          contact:
-            verified && request.status === "connected"
-              ? contactDetails(profile)
-              : undefined,
-        }),
+        ({ profile, verified, verifiedAt, charge, payment, ...request }) => {
+          const connected = request.status === "connected";
+          return {
+            ...request,
+            proposal: priced(
+              connected
+                ? request.proposal
+                : anonymous(request.proposal, profile),
+              charge,
+            ),
+            payment: payment && {
+              price: payment.price,
+              paidAt: payment.paidAt,
+              test: payment.test,
+            },
+            verified,
+            advocate: card(
+              { id: request.advocateId, profile, verifiedAt },
+              connected,
+            ),
+            contact:
+              verified && connected ? contactDetails(profile) : undefined,
+          };
+        },
       ),
     });
   };

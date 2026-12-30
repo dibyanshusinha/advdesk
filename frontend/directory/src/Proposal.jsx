@@ -68,8 +68,8 @@ export function ProposalForm({ proposal, send, cancel }) {
     <form className="proposal-form" onSubmit={submit}>
       <h3>Your proposal</h3>
       <p className="note">
-        Only this client sees it. Phone numbers, emails and links are hidden
-        until they choose you.
+        Only this client sees it. They do not know who you are until they pay,
+        so your name, phone number, email and links are hidden.
       </p>
       {field(FIELDS[0])}
       <label>

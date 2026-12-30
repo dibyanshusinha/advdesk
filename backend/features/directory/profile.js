@@ -5,6 +5,7 @@
  * labels such as "renowned", or anything else to the published set without legal advice.
  */
 import { z } from "zod";
+import { HIDDEN } from "../../../frontend/src/shared/mask.js";
 import { findPlace } from "./places.js";
 
 export const PRACTICES = [
@@ -128,13 +129,18 @@ export const needsReview = (before, after) =>
 export const enrolmentKey = ({ council, enrolmentNumber }) =>
   `${council}:${enrolmentNumber.toUpperCase().replace(/[^A-Z0-9]+/g, "/")}`;
 
-/** How to reach an advocate: shown only to a client who has chosen them. */
+/** How to reach an advocate: shown only to a client connected with them. */
 export const contactDetails = ({ phone, email, address }) => ({
   phone,
   email,
   address,
 });
-/** The fields every client sees. A search adds only the practice city nearest to it. */
+/** What a client sees before they are connected: nothing that says who the advocate is. */
+export const anonymousProfile = ({ qualifications, practices }) => ({
+  qualifications,
+  practices,
+});
+/** Who the advocate is: for the administrator and for clients connected with them. */
 export const publicProfile = (profile) => ({
   name: profile.name,
   enrolmentNumber: profile.enrolmentNumber,
@@ -144,6 +150,21 @@ export const publicProfile = (profile) => ({
   qualifications: profile.qualifications,
   practices: profile.practices,
 });
+
+/** Takes an advocate's own name and enrolment number out of what they wrote. */
+export function hideIdentity(text, { name, enrolmentNumber }) {
+  const words = name
+    .split(/[^\p{L}\p{M}]+/u)
+    .filter(
+      (word) => word.length > 2 && !/^(adv|advocate|mrs|shri|smt)$/i.test(word),
+    );
+  const parts = [enrolmentNumber, ...words].map((part) => RegExp.escape(part));
+  const own = new RegExp(
+    `(?<![\\p{L}\\p{N}])(${parts.join("|")})(?![\\p{L}\\p{N}])`,
+    "giu",
+  );
+  return text.replace(own, HIDDEN);
+}
 
 /** Whole years since a date such as "2009-08-14". */
 export function yearsSince(date, now) {

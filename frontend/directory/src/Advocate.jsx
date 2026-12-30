@@ -1,6 +1,6 @@
 /**
  * How clients see an advocate: a card in the results, and a full profile. Show facts
- * the advocate declared and we checked. The Bar Council's rules leave no room for
+ * the advocate declared and we checked. Clients do not see who it is before they pay. The Bar Council's rules leave no room for
  * ratings, reviews, fees or praise.
  */
 import { Icon, PIN, PracticeIcon, TICK } from "./practices.jsx";
@@ -12,7 +12,7 @@ export function AdvocateCard({ advocate: a, practice, open, actions }) {
     <article className="card advocate">
       <Avatar name={a.name} />
       <div className="about">
-        <h2>{a.name}</h2>
+        <h2>{title(a)}</h2>
         <p>{experience(a)}</p>
         <p className="note">{a.qualifications}</p>
         <Place advocate={a} />
@@ -43,7 +43,7 @@ export function AdvocateProfile({ advocate: a, actions, back }) {
         <div className="card advocate">
           <Avatar name={a.name} />
           <div className="about">
-            <h1>{a.name}</h1>
+            <h1>{title(a)}</h1>
             <p>{experience(a)}</p>
             <p className="note">{a.qualifications}</p>
             <Place advocate={a} />
@@ -69,17 +69,29 @@ export function AdvocateProfile({ advocate: a, actions, back }) {
             <section className="card">
               <h2>Enrolment</h2>
               <dl>
-                <dt>Bar Council</dt>
-                <dd>State Bar Council of {a.council}</dd>
-                <dt>Number</dt>
-                <dd>{a.enrolmentNumber}</dd>
-                <dt>Enrolled on</dt>
-                <dd>{day(a.enrolmentDate)}</dd>
-                <dt>Bar association</dt>
-                <dd>{a.barAssociation}</dd>
+                {a.name && (
+                  <>
+                    {" "}
+                    <dt>Bar Council</dt>
+                    <dd>State Bar Council of {a.council}</dd>
+                    <dt>Number</dt>
+                    <dd>{a.enrolmentNumber}</dd>
+                    <dt>Enrolled on</dt>
+                    <dd>{day(a.enrolmentDate)}</dd>
+                    <dt>Bar association</dt>
+                    <dd>{a.barAssociation}</dd>
+                  </>
+                )}{" "}
                 <dt>Checked by AdvDesk</dt>
                 <dd>{day(a.checkedOn)}</dd>
               </dl>
+              {!a.name && (
+                <p className="note">
+                  AdvDesk checked this advocate&apos;s enrolment. You see their
+                  name, enrolment and contact details once you accept a price
+                  and pay.
+                </p>
+              )}
             </section>
           </div>
           <div>
@@ -92,8 +104,8 @@ export function AdvocateProfile({ advocate: a, actions, back }) {
                   their fee and time, or declines.
                 </li>
                 <li>
-                  Choose one proposal. Once you have paid, you see each
-                  other&apos;s contact details.
+                  Choose one proposal. Once you have paid, you see who the
+                  advocate is and each other&apos;s contact details.
                 </li>
               </ol>
             </section>
@@ -109,7 +121,17 @@ const experience = ({ years }) =>
     ? "Advocate, enrolled this past year"
     : `Advocate, enrolled ${years} ${years === 1 ? "year" : "years"} ago`;
 
+/** Clients learn an advocate's name only once they are connected. */
+export const title = ({ name, id }) => name || `Advocate ${id}`;
+
+const PERSON = "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0";
 function Avatar({ name }) {
+  if (!name)
+    return (
+      <div className="avatar" aria-hidden="true">
+        <Icon path={PERSON} />
+      </div>
+    );
   const words = name
     .replace(/^(adv|advocate|mr|mrs|ms|dr)\.? /i, "")
     .split(" ");
@@ -128,11 +150,13 @@ export const AdvocateFacts = ({ advocate: a }) => (
   <div className="facts">
     <Avatar name={a.name} />
     <div>
-      <h2>{a.name}</h2>
+      <h2>{title(a)}</h2>
       <p>{experience(a)}</p>
       <p className="note">
-        {a.qualifications}. Enrolment {a.enrolmentNumber}, State Bar Council of{" "}
-        {a.council}.
+        {a.qualifications}.{" "}
+        {a.name
+          ? `Enrolment ${a.enrolmentNumber}, State Bar Council of ${a.council}.`
+          : "Enrolment checked by AdvDesk."}
       </p>
     </div>
   </div>

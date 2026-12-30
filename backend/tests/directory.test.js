@@ -77,8 +77,25 @@ async function setup(t, config = LOCAL) {
       body: { decision, version, note: "Checked on the roll", ...overrides },
     });
   };
-  const page = async (body = ranchi) =>
-    (await call("post", "/search", { body })).body;
+  // Clients see no names, so tests look up who is who with the administrator's list.
+  const names = new Map();
+  const named = async (advocates) => {
+    // The administrator's session ends when a test moves the clock by days.
+    if (advocates.some(({ id }) => !names.has(id))) {
+      const list = await call("get", "/admin/profiles", { token: admin });
+      for (const { id, data } of list.body.profiles) names.set(id, data.name);
+    }
+    return advocates.map((one) => ({ ...one, name: names.get(one.id) }));
+  };
+  const page = async (body = ranchi) => {
+    const found = (await call("post", "/search", { body })).body;
+    if (!found.others) return found;
+    return {
+      ...found,
+      suggested: await named(found.suggested),
+      others: await named(found.others),
+    };
+  };
   const search = async (body) => {
     const { suggested, others } = await page(body);
     return [...suggested, ...others];
@@ -103,6 +120,7 @@ async function setup(t, config = LOCAL) {
     save,
     review,
     page,
+    named,
     search,
     verified,
     admin,
@@ -110,31 +128,20 @@ async function setup(t, config = LOCAL) {
 }
 
 test("a profile is shown only after the administrator verifies it", async (t) => {
-  const { signUp, save, review, search } = await setup(t);
+  const { call, signUp, save, review, search } = await setup(t);
   const token = await signUp("asha@example.test");
   const saved = await save(token);
   assert.equal(saved.body.profile.status, "pending");
   assert.deepEqual(await search(), []);
   assert.equal((await review("Asha Example")).status, 200);
-  const [shown] = await search();
-  assert.equal(shown.name, "Asha Example");
+  assert.equal((await search())[0].name, "Asha Example");
+  const found = await call("post", "/search", { body: ranchi });
+  const [shown] = [...found.body.suggested, ...found.body.others];
   assert.deepEqual(shown.near, { city: "Ranchi, Jharkhand", km: 0 });
-  // Neither contact details, the private sign-in email nor any order or popularity signal is published.
+  // Neither who it is, contact details, the private sign-in email nor any order or popularity signal is published.
   assert.deepEqual(
     Object.keys(shown).sort(),
-    [
-      "barAssociation",
-      "checkedOn",
-      "council",
-      "enrolmentDate",
-      "enrolmentNumber",
-      "id",
-      "name",
-      "near",
-      "practices",
-      "qualifications",
-      "years",
-    ].sort(),
+    ["checkedOn", "id", "near", "practices", "qualifications", "years"].sort(),
   );
   assert.ok(!JSON.stringify(shown).includes("asha@example.test"));
 });
@@ -396,7 +403,7 @@ const proposal = {
 };
 /** A client's case and the calls that act on it. */
 async function openCase(
-  { call, page, signUp },
+  { call, page, named, signUp },
   note = "Bail needed after an arrest today",
 ) {
   const token = await signUp("client@example.test", "client");
@@ -426,7 +433,11 @@ async function openCase(
     token,
     act,
     ask: (name) => act("post", "/requests", { advocateId: idOf(name) }),
-    requests: async () => (await act("get")).body.requests,
+    requests: async () => {
+      const { requests } = (await act("get")).body;
+      const advocates = await named(requests.map(({ advocate }) => advocate));
+      return requests.map((one, i) => ({ ...one, advocate: advocates[i] }));
+    },
   };
 }
 const inbox = async (call, token) =>
@@ -479,7 +490,11 @@ test("contact details are exchanged only once a client chooses an advocate who a
   assert.equal(read.proposal.price, 20000);
   // A proposal changed after the client read it must be read again.
   clock.now += 1000;
-  await answer(asha, waiting.id, { ...proposal, fee: 20000 });
+  await answer(asha, waiting.id, {
+    ...proposal,
+    fee: 20000,
+    approach: "Asha here. Apply for bail.",
+  });
   assert.equal((await choose(waiting.id, read.proposal.at)).status, 409);
   // The new proposal needs a new price, and a price changed since must be read again.
   assert.equal((await proposed()).proposal, undefined);
@@ -491,6 +506,9 @@ test("contact details are exchanged only once a client chooses an advocate who a
   const chosen = await choose(waiting.id, (await proposed()).proposal.at);
   assert.equal(chosen.status, 200);
   assert.equal((await answer(asha, waiting.id, proposal)).status, 409);
+  // Until the client pays, nothing says who the advocate is, not even the proposal.
+  assert.match(JSON.stringify(chosen.body), /\[hidden\] here\. Apply for bail/);
+  assert.doesNotMatch(JSON.stringify(chosen.body), /Asha|JH\/|Bar Association/);
   // Choosing is not enough: the client pays one price first, and never sees its parts.
   assert.doesNotMatch(JSON.stringify(chosen.body), /office@example/);
   assert.doesNotMatch(JSON.stringify(await inbox(call, asha)), private_);
@@ -502,8 +520,15 @@ test("contact details are exchanged only once a client chooses an advocate who a
   assert.equal(connected.status, 200);
   assert.equal((await pay(20700)).status, 409);
   assert.doesNotMatch(JSON.stringify(connected.body), /charge|"fee"|20000/);
+  const paidFor = connected.body.requests.find(({ id }) => id === waiting.id);
+  assert.equal(paidFor.advocate.name, "Asha");
+  assert.equal(paidFor.proposal.approach, "Asha here. Apply for bail.");
+  assert.doesNotMatch(JSON.stringify(connected.body), /Bimal/);
   const byName = Object.fromEntries(
-    connected.body.requests.map((request) => [request.advocate.name, request]),
+    (await client.requests()).map((request) => [
+      request.advocate.name,
+      request,
+    ]),
   );
   assert.equal(byName.Asha.status, "connected");
   assert.equal(byName.Asha.contact.phone, details.phone);
@@ -591,7 +616,8 @@ test("a request lapses after 24 hours, and a case after 90 days", async (t) => {
   await client.ask("Asha");
   const [{ id }] = await inbox(call, token);
   clock.now += DAY;
-  assert.equal((await client.requests())[0].status, "expired");
+  const [request] = (await client.act("get")).body.requests;
+  assert.equal(request.status, "expired");
   const late = await call("post", `/me/requests/${id}/answer`, {
     token,
     body: { proposal },
