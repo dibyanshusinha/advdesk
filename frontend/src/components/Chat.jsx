@@ -43,19 +43,7 @@ export function Chat() {
               <strong className="unseen">
                 {turn.role === "user" ? t("YOU") : t("AdvDesk AI")}
               </strong>
-              {turn.attachments?.length > 0 && (
-                <div className="turn-photos">
-                  {turn.attachments.map((id, i) => (
-                    <img
-                      key={id}
-                      src={photoUrl(s.sessionId, id)}
-                      alt={t("Shared photo {number}", { number: i + 1 })}
-                      loading="lazy"
-                    />
-                  ))}
-                </div>
-              )}
-              {turn.content && <p>{turn.content}</p>}
+              {/* Before the text, so that the text can wrap around them. */}
               <div className="turn-controls">
                 {index >= 0 && (
                   <details className="turn-menu" open={menu === index}>
@@ -120,6 +108,19 @@ export function Chat() {
                   </svg>
                 </button>
               </div>
+              {turn.attachments?.length > 0 && (
+                <div className="turn-photos">
+                  {turn.attachments.map((id, i) => (
+                    <img
+                      key={id}
+                      src={photoUrl(s.sessionId, id)}
+                      alt={t("Shared photo {number}", { number: i + 1 })}
+                      loading="lazy"
+                    />
+                  ))}
+                </div>
+              )}
+              {turn.content && <p>{turn.content}</p>}
             </div>
           );
         },

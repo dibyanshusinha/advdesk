@@ -524,10 +524,7 @@ button:disabled {
 
 .turn {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 12px;
-  align-content: start;
+  display: flow-root;
   max-width: 92%;
   margin: 0 0 22px;
 }
@@ -536,18 +533,13 @@ button:disabled {
   width: fit-content;
   max-width: 85%;
   margin-left: auto;
-  padding: 6px 8px 6px 16px;
+  padding: 11px 8px 11px 16px;
   background: var(--pale);
   border-radius: 12px 12px 2px 12px;
 }
 
-.turn > p,
-.turn > .turn-photos {
-  grid-column: 1;
-}
-
 .turn > p {
-  padding: 5px 0;
+  margin: 5px 0;
   font-size: 16px;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -556,10 +548,18 @@ button:disabled {
 
 .turn-controls {
   display: flex;
-  grid-row: 1;
-  grid-column: 2;
+  float: right;
   align-items: center;
-  align-self: start;
+  margin-left: 12px;
+}
+
+/* Inline, so that a short statement gets a bubble as wide as text and buttons. */
+.turn.user > p {
+  display: inline;
+}
+
+.turn.user > .turn-controls {
+  margin-top: -5px;
 }
 
 .turn-control {
@@ -627,10 +627,6 @@ button:disabled {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.turn-photos {
-  grid-column: 1 / -1;
 }
 
 .turn-photos img,
