@@ -3,11 +3,12 @@
  * administrator's review, and the client's search. A search receives only a kind of
  * case and a city; client conversations and matters never reach this server.
  */
+import { randomBytes } from "node:crypto";
 import express from "express";
 import { z } from "zod";
 import { createSignIn } from "./sign-in.js";
 import { createRateLimit } from "./rate-limit.js";
-import { chooseAdvocates } from "./matching.js";
+import { shuffled, suggest, whoFits } from "./matching.js";
 import { findPlace, placeNames } from "./places.js";
 import {
   COUNCILS,
@@ -23,7 +24,10 @@ import {
 
 // The choices for "years since enrolment"; 0 means any.
 const YEARS = [0, 5, 10, 15];
+const BOOST_DAYS = [0, 7, 30, 90];
+const PAGE = 20;
 const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 const email = z
   .string()
   .trim()
@@ -45,12 +49,26 @@ const submissionSchema = z.strictObject({
     "Confirm that the information is true and may be published.",
   ),
 });
-const searchSchema = z.strictObject({
+const caseSchema = z.strictObject({
   practice: z.enum(PRACTICES, "Choose the kind of case."),
   place: z
     .string({ error: "Choose the city." })
     .refine((name) => !!findPlace(name), "Choose a city from the list."),
+});
+const searchSchema = caseSchema.extend({
   minYears: z.union(YEARS.map((years) => z.literal(years))).default(0),
+  // Returned as `next` by the previous page; see writeCursor.
+  cursor: z.string().max(200).transform(readCursor).optional(),
+});
+const cursorSchema = z.strictObject({
+  seed: z.string().max(20),
+  start: z.number().int().min(0),
+  suggested: z.array(z.number().int()).max(10),
+});
+const boostSchema = z.strictObject({
+  // 0 ends the boost.
+  days: z.union(BOOST_DAYS.map((days) => z.literal(days))),
+  note: z.string().trim().min(5, "Write why, for your own record.").max(1000),
 });
 const reviewSchema = z.strictObject({
   decision: z.enum(["verify", "return"]),
@@ -67,7 +85,7 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
   const sessions = createSignIn(store, { adminKey, now });
   const signInsPerClient = createRateLimit({ limit: 20, windowMs: HOUR, now });
   const signInsPerEmail = createRateLimit({ limit: 20, windowMs: HOUR, now });
-  const searches = createRateLimit({ limit: 60, windowMs: HOUR, now });
+  const searches = createRateLimit({ limit: 120, windowMs: HOUR, now });
 
   const signedInAs = (wanted) => async (req, res, next) => {
     const session = await sessions.session(req);
@@ -182,39 +200,56 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
     const body = parse(searchSchema, req, res);
     if (!body) return;
     if (!searches(clientOf(req))) return tooMany(res);
-    const available = await store.available(body.practice);
-    const { chosen, more } = chooseAdvocates(
+    const available = await store.available(body.practice, now());
+    const fitting = whoFits(
       available.filter(
         ({ profile }) =>
           yearsSince(profile.enrolmentDate, now()) >= body.minYears,
       ),
       body.place,
     );
-    await store.markShown(
-      chosen.map(({ id }) => id),
-      now(),
+    let suggested = [];
+    let { cursor } = body;
+    if (!cursor) {
+      suggested = suggest(fitting);
+      cursor = {
+        seed: randomBytes(9).toString("base64url"),
+        start: 0,
+        suggested: suggested.map(({ id }) => id),
+      };
+      await store.markSuggested(cursor.suggested, now());
+    }
+    const others = shuffled(
+      fitting.filter(({ id }) => !cursor.suggested.includes(id)),
+      cursor.seed,
     );
+    const end = cursor.start + PAGE;
+    const card = ({ profile, city, km, verifiedAt }) => ({
+      ...publicProfile(profile),
+      years: yearsSince(profile.enrolmentDate, now()),
+      near: { city, km },
+      checkedOn: new Date(verifiedAt).toISOString().slice(0, 10),
+    });
     res.json({
-      more,
-      advocates: chosen.map(({ profile, city, km, verifiedAt }) => ({
-        ...publicProfile(profile),
-        years: yearsSince(profile.enrolmentDate, now()),
-        near: { city, km },
-        checkedOn: new Date(verifiedAt).toISOString().slice(0, 10),
-      })),
+      total: fitting.length,
+      suggested: suggested.map(card),
+      others: others.slice(cursor.start, end).map(card),
+      next: end < others.length ? writeCursor({ ...cursor, start: end }) : null,
     });
   });
 
+  router.param("id", (req, res, next, value) => {
+    req.profileId = Number(value);
+    if (/^[1-9]\d{0,8}$/.test(value)) return next();
+    res.status(404).json({ error: "Not found." });
+  });
   router.get("/admin/profiles", admin, async (_req, res) =>
     res.json({ profiles: await store.profiles() }),
   );
   router.post("/admin/profiles/:id/review", admin, async (req, res) => {
     const body = parse(reviewSchema, req, res);
     if (!body) return;
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id) || id < 1 || id > 2 ** 31 - 1)
-      return res.status(404).json({ error: "Not found." });
-    const outcome = await store.review(id, { ...body, now: now() });
+    const outcome = await store.review(req.profileId, { ...body, now: now() });
     if (outcome === "changed")
       return res.status(409).json({
         error:
@@ -227,7 +262,56 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
       });
     res.json({ profiles: await store.profiles() });
   });
+  // How a client's search would be scored now. Looking does not use up anyone's turn.
+  router.post("/admin/scores", admin, async (req, res) => {
+    const body = parse(caseSchema, req, res);
+    if (!body) return;
+    const fitting = whoFits(
+      await store.available(body.practice, now()),
+      body.place,
+    );
+    res.json({
+      scores: fitting
+        .toSorted((a, b) => b.score.total - a.score.total)
+        .map(({ id, profile, city, km, score, lastSuggested }) => ({
+          id,
+          name: profile.name,
+          city,
+          km,
+          score,
+          lastSuggested,
+        })),
+    });
+  });
+  router.put("/admin/profiles/:id/boost", admin, async (req, res) => {
+    const body = parse(boostSchema, req, res);
+    if (!body) return;
+    const boosted = await store.boost(req.profileId, {
+      until: body.days && now() + body.days * DAY,
+      note: body.note,
+      now: now(),
+    });
+    if (!boosted)
+      return res
+        .status(409)
+        .json({ error: "Only a verified advocate can be boosted." });
+    res.json({ profiles: await store.profiles() });
+  });
   return router;
+}
+
+/** Where the next page starts. It is not secret, and a changed one only reorders a list. */
+const writeCursor = (cursor) =>
+  Buffer.from(JSON.stringify(cursor)).toString("base64url");
+function readCursor(text, context) {
+  try {
+    return cursorSchema.parse(
+      JSON.parse(Buffer.from(text, "base64url").toString()),
+    );
+  } catch {
+    context.addIssue("Search again to see more advocates.");
+    return z.NEVER;
+  }
 }
 
 function parse(schema, req, res) {

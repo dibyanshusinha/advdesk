@@ -82,6 +82,16 @@ try {
   await shoot(reviewer, "2-review");
   await reviewer.getByRole("button", { name: "Verify" }).click();
   await reviewer.getByText("Verified (1)").waitFor();
+  await reviewer.getByLabel("Why, for your record").fill("New to the city");
+  await reviewer.getByRole("button", { name: "Boost" }).click();
+  await reviewer.getByText(/Boosted until/).waitFor();
+  const scores = reviewer.locator("#scores");
+  await scores.getByLabel("City").fill("Ranchi, Jharkhand");
+  await scores.getByLabel("Kind of case").selectOption("Criminal defence");
+  await scores.getByRole("button", { name: "Show scores" }).click();
+  // 30 for distance, 25 for the boost and 15 for two practice areas.
+  await scores.getByRole("cell", { name: "70", exact: true }).waitFor();
+  await shoot(reviewer, "2b-boost");
 
   await search();
   await client.getByRole("heading", { name: "Asha Example" }).waitFor();

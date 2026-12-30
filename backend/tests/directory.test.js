@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import request from "supertest";
 import { openLocal } from "../../db/directory-database.js";
-import { chooseAdvocates, SHOWN } from "../features/directory/matching.js";
+import { shuffled, suggest, whoFits } from "../features/directory/matching.js";
 import { yearsSince } from "../features/directory/profile.js";
 
 const { createDirectoryApp, directoryConfig } =
@@ -47,8 +47,8 @@ async function setup(t, config = LOCAL) {
       body: { email, password: PASSWORD },
     });
     assert.equal(done.status, 200);
-    // Tests create many accounts; do not run into the hourly limit.
-    clock.now += 3_600_001;
+    // Tests create many accounts; stay under the limit of 20 an hour.
+    clock.now += 200_000;
     return done.body.token;
   };
   const save = (token, changes = {}) =>
@@ -69,8 +69,12 @@ async function setup(t, config = LOCAL) {
       body: { decision, version, note: "Checked on the roll", ...overrides },
     });
   };
-  const search = async (body = ranchi) =>
-    (await call("post", "/search", { body })).body.advocates;
+  const page = async (body = ranchi) =>
+    (await call("post", "/search", { body })).body;
+  const search = async (body) => {
+    const { suggested, others } = await page(body);
+    return [...suggested, ...others];
+  };
   /** A verified advocate; returns their token. */
   const verified = async (name, changes = {}) => {
     const token = await signUp(`${name.toLowerCase()}@example.test`);
@@ -83,7 +87,18 @@ async function setup(t, config = LOCAL) {
     assert.equal((await review(name)).status, 200);
     return token;
   };
-  return { app, call, clock, signUp, save, review, search, verified, admin };
+  return {
+    app,
+    call,
+    clock,
+    signUp,
+    save,
+    review,
+    page,
+    search,
+    verified,
+    admin,
+  };
 }
 
 test("a profile is shown only after the administrator verifies it", async (t) => {
@@ -201,45 +216,148 @@ test("an advocate who stops taking cases is skipped until they resume", async (t
   assert.deepEqual(await names(), ["Asha", "Bimal"]);
 });
 
-const advocateIn = (id, city, lastShown = 0) => ({
+const advocateIn = (id, city, { practices = ["A", "B"], ...more } = {}) => ({
   id,
-  lastShown,
-  profile: { cities: [city] },
+  lastSuggested: 0,
+  boosted: false,
+  ...more,
+  profile: { cities: [city], practices },
 });
 const near = ["Ranchi, Jharkhand", "Khunti, Jharkhand"];
+const ids = (advocates) => advocates.map(({ id }) => id);
 
-test("everyone equally near gets the same number of turns", () => {
-  // Khunti is within 50 km of Ranchi, so it is just as near.
-  const all = Array.from({ length: SHOWN * 2 }, (_, i) =>
-    advocateIn(i, near[i % 2]),
+test("everyone who fits is listed, nearest first and in a new order each search", () => {
+  const all = Array.from({ length: 12 }, (_, id) => advocateIn(id, near[0]));
+  const fitting = whoFits(
+    [
+      advocateIn("mumbai", "Mumbai, Maharashtra"),
+      advocateIn("dumka", "Dumka, Jharkhand"),
+      advocateIn("dhanbad", "Dhanbad, Jharkhand"),
+      ...all,
+    ],
+    near[0],
   );
-  const turns = all.map(() => 0);
-  for (let search = 1; search <= 10; search++) {
-    const { chosen, more } = chooseAdvocates(all, near[0]);
-    assert.equal(chosen.length, SHOWN);
-    assert.equal(more, true);
-    for (const { id } of chosen) {
-      turns[id]++;
-      all[id].lastShown = search;
-    }
-  }
-  assert.deepEqual(new Set(turns), new Set([5]));
+  const one = ids(shuffled(fitting, "one"));
+  assert.deepEqual(one.slice(-2), ["dhanbad", "dumka"]);
+  assert.deepEqual(
+    one.slice(0, 12).toSorted((a, b) => a - b),
+    ids(all),
+  );
+  assert.deepEqual(ids(shuffled(fitting, "one")), one);
+  assert.notDeepEqual(ids(shuffled(fitting, "two")), one);
 });
 
-test("the search looks further away only when too few are near", () => {
-  const ids = (candidates) =>
-    chooseAdvocates(candidates, near[0], () => 0).chosen.map(({ id }) => id);
-  const dhanbad = advocateIn("dhanbad", "Dhanbad, Jharkhand");
-  const dumka = advocateIn("dumka", "Dumka, Jharkhand");
-  const two = [advocateIn("a", near[0], 2), advocateIn("b", near[1], 1)];
-  assert.deepEqual(ids([dumka, dhanbad, ...two]), ["b", "a", "dhanbad"]);
-  assert.deepEqual(ids([dhanbad, ...two, advocateIn("c", near[0], 3)]), [
-    "b",
-    "a",
-    "c",
-  ]);
-  assert.deepEqual(ids([dumka]), ["dumka"]);
-  assert.deepEqual(ids([advocateIn("mumbai", "Mumbai, Maharashtra")]), []);
+test("the score counts distance, then the boost, then focus", () => {
+  const fitting = whoFits(
+    [
+      advocateIn("near", near[0]),
+      advocateIn("khunti", near[1]),
+      advocateIn("focused", near[0], { practices: ["A"] }),
+      advocateIn("boosted", near[0], { boosted: true }),
+      advocateIn("far", "Dhanbad, Jharkhand", { boosted: true }),
+    ],
+    near[0],
+  );
+  // Khunti is within 50 km of Ranchi, so it is just as near.
+  assert.deepEqual(
+    Object.fromEntries(fitting.map(({ id, score }) => [id, score.total])),
+    { near: 45, khunti: 45, focused: 50, boosted: 70, far: 55 },
+  );
+  const suggested = ids(suggest(fitting));
+  assert.deepEqual(suggested.slice(0, 2), ["boosted", "focused"]);
+  // Enough are near, so a boost does not bring in someone further away.
+  assert.ok(["near", "khunti"].includes(suggested[2]));
+  assert.deepEqual(suggest(fitting.slice(0, 3)), []);
+});
+
+test("one suggested place always goes round everyone without a boost", () => {
+  const all = Array.from({ length: 12 }, (_, id) =>
+    advocateIn(id, near[0], { boosted: id < 4 }),
+  );
+  const turns = all.map(() => 0);
+  for (let search = 1; search <= 32; search++) {
+    const suggested = suggest(whoFits(all, near[0]));
+    assert.deepEqual(
+      suggested.map(({ boosted }) => boosted),
+      [true, true, false],
+    );
+    for (const { id } of suggested) {
+      turns[id]++;
+      all[id].lastSuggested = search;
+    }
+  }
+  assert.deepEqual(turns, [...Array(4).fill(16), ...Array(8).fill(4)]);
+});
+
+test("a client can page through every advocate once", async (t) => {
+  const { call, page, verified } = await setup(t);
+  const names = Array.from({ length: 25 }, (_, i) => `Person${i}`);
+  for (const [i, name] of names.entries())
+    await verified(name, { enrolmentNumber: `JH/${1000 + i}/2009` });
+  const first = await page();
+  assert.equal(first.total, 25);
+  assert.equal(first.suggested.length, 3);
+  assert.equal(first.others.length, 20);
+  const second = await page({ ...ranchi, cursor: first.next });
+  assert.equal(second.next, null);
+  assert.deepEqual(second.suggested, []);
+  const seen = [...first.suggested, ...first.others, ...second.others];
+  assert.deepEqual(seen.map(({ name }) => name).toSorted(), names.toSorted());
+  const refused = await call("post", "/search", {
+    body: { ...ranchi, cursor: "nonsense" },
+  });
+  assert.equal(refused.status, 400);
+});
+
+test("the administrator can boost a verified advocate until a date", async (t) => {
+  const { call, clock, page, signUp, save, verified, admin } = await setup(t);
+  const token = await verified("Asha");
+  for (const name of ["Bb", "Ccc", "Dddd", "Eeeee"]) await verified(name);
+  await save(await signUp("new@example.test"), { name: "Waiting" });
+  const profiles = async () =>
+    (await call("get", "/admin/profiles", { token: admin })).body.profiles;
+  const boost = async (name, days, as = admin) => {
+    const { id } = (await profiles()).find(({ data }) => data.name === name);
+    return call("put", `/admin/profiles/${id}/boost`, {
+      token: as,
+      body: { days, note: "New to the city" },
+    });
+  };
+  const alwaysFirst = async () => {
+    for (let i = 0; i < 6; i++) {
+      clock.now += 1000;
+      if ((await page()).suggested[0].name !== "Asha") return false;
+    }
+    return true;
+  };
+  assert.equal((await boost("Asha", 7, token)).status, 403);
+  assert.equal((await boost("Waiting", 7)).status, 409);
+  assert.equal((await boost("Asha", 7)).status, 200);
+  assert.equal(await alwaysFirst(), true);
+  // Neither clients nor the advocate can tell from the data who is boosted, or a score.
+  const me = (await call("get", "/me", { token })).body;
+  assert.ok(!/boost|score/i.test(JSON.stringify([await page(), me])));
+  const body = ranchi;
+  const { scores } = (
+    await call("post", "/admin/scores", { token: admin, body })
+  ).body;
+  assert.equal(scores[0].name, "Asha");
+  assert.deepEqual(scores[0].score, {
+    distance: 30,
+    boost: 25,
+    focus: 20,
+    total: 75,
+  });
+  const denied = await call("post", "/admin/scores", { token, body });
+  assert.equal(denied.status, 403);
+  const asha = (await profiles()).find(({ data }) => data.name === "Asha");
+  assert.equal(asha.reviews[0].decision, "boost");
+  assert.equal(asha.reviews[0].note, "New to the city");
+  await boost("Asha", 0);
+  assert.equal(await alwaysFirst(), false);
+  await boost("Asha", 7);
+  clock.now += 8 * 24 * 3_600_000;
+  assert.equal(await alwaysFirst(), false);
 });
 
 test("clients can ask for a minimum number of years since enrolment", async (t) => {

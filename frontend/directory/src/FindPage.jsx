@@ -46,6 +46,12 @@ export function FindPage({ options }) {
       setFound({ ...(await api("/search", { body: next })), search: next }),
     )();
   };
+  const more = run(async () => {
+    const { others, next } = await api("/search", {
+      body: { ...found.search, cursor: found.next },
+    });
+    setFound({ ...found, others: [...found.others, ...others], next });
+  });
   const pick = (practice) => {
     if (options.places.includes(search.place)) return find({ practice });
     change({ practice });
@@ -107,6 +113,7 @@ export function FindPage({ options }) {
           <Results
             found={found}
             find={find}
+            more={more}
             busy={busy}
             years={options.years}
             openProfile={openProfile}
@@ -153,8 +160,8 @@ function Problems({ options, pick, chosen }) {
           We match each advocate to the Bar Council&apos;s roll first.
         </li>
         <li>
-          <strong>No paid places</strong>
-          Advocates who fit equally well take turns being shown.
+          <strong>Matched to your case</strong>
+          See everyone who fits, with a few shown first.
         </li>
         <li>
           <strong>Free and private</strong>
@@ -165,15 +172,23 @@ function Problems({ options, pick, chosen }) {
   );
 }
 
-function Results({ found, find, busy, years, openProfile }) {
-  const { advocates, more, search } = found;
-  const count = advocates.length;
+function Results({ found, find, more, busy, years, openProfile }) {
+  const { total, suggested, others, next, search } = found;
+  const cards = (advocates) =>
+    advocates.map((advocate) => (
+      <AdvocateCard
+        key={`${advocate.council}:${advocate.enrolmentNumber}`}
+        advocate={advocate}
+        practice={search.practice}
+        open={() => openProfile(advocate)}
+      />
+    ));
   return (
     <>
       <div className="results-head">
         <div>
           <h1>
-            {count} {count === 1 ? "advocate" : "advocates"}
+            {total} {total === 1 ? "advocate" : "advocates"}
           </h1>
           <p className="note">
             {search.practice} near {search.place}
@@ -196,7 +211,7 @@ function Results({ found, find, busy, years, openProfile }) {
           </select>
         </label>
       </div>
-      {!count && (
+      {!total && (
         <p className="card">
           No verified advocate who fits is taking new cases near this city yet.
           {search.minYears > 0 && " Try any number of years."} Your District
@@ -204,24 +219,24 @@ function Results({ found, find, busy, years, openProfile }) {
           call the national legal aid helpline on 15100.
         </p>
       )}
-      {advocates.map((advocate) => (
-        <AdvocateCard
-          key={`${advocate.council}:${advocate.enrolmentNumber}`}
-          advocate={advocate}
-          practice={search.practice}
-          open={() => openProfile(advocate)}
-        />
-      ))}
-      {more && (
-        <button disabled={busy} onClick={() => find(search)}>
-          Show others who also fit
-        </button>
+      {suggested.length > 0 && (
+        <section id="suggested">
+          <h2>Shown first for your case</h2>
+          <p className="note">
+            Chosen by how near they are, then AdvDesk&apos;s own choice, then
+            how focused they are on this kind of case. One place goes to an
+            advocate whose turn it is. This does not rate anyone.
+          </p>
+          {cards(suggested)}
+          <h2>Everyone else who fits</h2>
+          <p className="note">Nearest first, in no other order.</p>
+        </section>
       )}
-      {count > 1 && (
-        <p className="note">
-          This is not a ranking. Advocates who fit equally well take turns being
-          shown first, and nobody pays for a place.
-        </p>
+      {cards(others)}
+      {next && (
+        <button disabled={busy} onClick={more}>
+          {busy ? "Loading…" : "Show more advocates"}
+        </button>
       )}
     </>
   );

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { api, session } from "./api.js";
 import { ErrorText } from "./ErrorText.jsx";
+import { PlaceList } from "./FindPage.jsx";
 import { useAction } from "./use-action.js";
 
 const HEADINGS = {
@@ -10,7 +11,16 @@ const HEADINGS = {
   returned: "Returned to the advocate",
 };
 
-export function ReviewPage() {
+const DECISIONS = {
+  verify: "verified",
+  return: "returned",
+  boost: "boosted",
+  unboost: "boost ended",
+};
+const date = (time) =>
+  new Date(time).toLocaleDateString("en-IN", { dateStyle: "long" });
+
+export function ReviewPage({ options }) {
   const [signedIn, setSignedIn] = useState(() => !!session.get());
   const [profiles, setProfiles] = useState();
   const [failure, setFailure] = useState();
@@ -63,7 +73,7 @@ export function ReviewPage() {
             </h2>
             {group.map((profile) => (
               <Profile
-                key={`${profile.id}:${profile.version}`}
+                key={`${profile.id}:${profile.version}:${profile.boostedUntil}`}
                 profile={profile}
                 setProfiles={setProfiles}
               />
@@ -71,8 +81,97 @@ export function ReviewPage() {
           </section>
         );
       })}
+      <Scores options={options} />
       <button onClick={signOut}>Sign out</button>
     </>
+  );
+}
+
+/** Why a search suggests whom it does. */
+function Scores({ options }) {
+  const [search, setSearch] = useState({ practice: "", place: "" });
+  const [scores, setScores] = useState();
+  const { busy, error, run } = useAction();
+  const change = (field) => (event) =>
+    setSearch({ ...search, [field]: event.target.value });
+  const submit = run(async () =>
+    setScores((await api("/admin/scores", { body: search })).scores),
+  );
+  return (
+    <section id="scores">
+      <h2>Private scores</h2>
+      <div className="card">
+        <p className="note">
+          The two best scores are suggested first, and equal scores take turns.
+          The third place goes to whoever without a boost has waited longest.
+          Clients never see scores.
+        </p>
+        <form className="search" onSubmit={submit}>
+          <label>
+            City
+            <input
+              list="places"
+              required
+              autoComplete="off"
+              value={search.place}
+              onChange={change("place")}
+            />
+          </label>
+          <PlaceList options={options} />
+          <label>
+            Kind of case
+            <select
+              required
+              value={search.practice}
+              onChange={change("practice")}
+            >
+              <option value="">Choose one</option>
+              {options.practices.map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+          </label>
+          <button disabled={busy}>Show scores</button>
+        </form>
+        <ErrorText error={error} />
+        {scores?.length === 0 && <p>Nobody fits this search yet.</p>}
+        {scores?.length > 0 && (
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Advocate</th>
+                  <th>Score</th>
+                  <th>Distance</th>
+                  <th>Boost</th>
+                  <th>Focus</th>
+                  <th>Last suggested</th>
+                </tr>
+              </thead>
+              <tbody>
+                {scores.map(({ id, name, city, km, score, lastSuggested }) => (
+                  <tr key={id}>
+                    <td>
+                      {name}
+                      <small>
+                        {city}, {km} km
+                      </small>
+                    </td>
+                    <td>
+                      <strong>{score.total}</strong>
+                    </td>
+                    <td>{score.distance}</td>
+                    <td>{score.boost}</td>
+                    <td>{score.focus}</td>
+                    <td>{lastSuggested ? date(lastSuggested) : "Not yet"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -159,8 +258,7 @@ function Profile({ profile, setProfiles }) {
       {profile.reviews.map((review) => (
         <p className="note" key={review.at}>
           {new Date(review.at).toLocaleString("en-IN")}:{" "}
-          {review.decision === "verify" ? "verified" : "returned"}.{" "}
-          {review.note}
+          {DECISIONS[review.decision]}. {review.note}
         </p>
       ))}
       <label>
@@ -190,6 +288,63 @@ function Profile({ profile, setProfiles }) {
         )}
       </div>
       <ErrorText error={error} />
+      {profile.status === "verified" && (
+        <Boost profile={profile} setProfiles={setProfiles} />
+      )}
     </article>
+  );
+}
+
+function Boost({ profile, setProfiles }) {
+  const [days, setDays] = useState(30);
+  const [note, setNote] = useState("");
+  const { busy, error, run } = useAction();
+  // Read once: the card is rebuilt after every change.
+  const [boosted] = useState(() => profile.boostedUntil > Date.now());
+  const save = (length) =>
+    run(async () => {
+      const result = await api(`/admin/profiles/${profile.id}/boost`, {
+        method: "PUT",
+        body: { days: length, note },
+      });
+      setNote("");
+      setProfiles(result.profiles);
+    });
+  return (
+    <fieldset className="boost">
+      <legend>
+        {boosted
+          ? `Boosted until ${date(profile.boostedUntil)}`
+          : "Show more often"}
+      </legend>
+      <p className="note">
+        A boost adds 25 points to this advocate&apos;s private score when they
+        fit a search. Clients and the advocate cannot see it.
+      </p>
+      <label>
+        Why, for your record
+        <input value={note} onChange={(event) => setNote(event.target.value)} />
+      </label>
+      <div className="actions">
+        <select
+          aria-label="Boost for"
+          value={days}
+          onChange={(event) => setDays(Number(event.target.value))}
+        >
+          <option value="7">7 days</option>
+          <option value="30">30 days</option>
+          <option value="90">90 days</option>
+        </select>
+        <button disabled={busy} onClick={save(days)}>
+          {boosted ? "Change boost" : "Boost"}
+        </button>
+        {boosted && (
+          <button disabled={busy} onClick={save(0)}>
+            End boost
+          </button>
+        )}
+      </div>
+      <ErrorText error={error} />
+    </fieldset>
   );
 }

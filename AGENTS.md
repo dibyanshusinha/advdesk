@@ -14,7 +14,7 @@ AdvDesk is a local, single-user voice and text legal-support chat built with Nod
 - `docs/architecture/`: implementation specifications.
 - `docs/plans/`: historical product plans; they do not describe the current app.
 - `env/.env.example`: supported configuration settings.
-- `backend/directory-app.js`, `backend/features/directory/`, `db/advocate-directory.js`, `frontend/directory/`: the advocate directory, a separate public site with its own server and Postgres database. Never give it conversations or matters, and never rank advocates. Read `docs/architecture/advocate-directory.md` first.
+- `backend/directory-app.js`, `backend/features/directory/`, `db/advocate-directory.js`, `frontend/directory/`: the advocate directory, a separate public site with its own server and Postgres database. Never give it conversations or matters, and never publish ratings or rankings of advocates. Read `docs/architecture/advocate-directory.md` first.
 
 ## Build, Test, and Development Commands
 

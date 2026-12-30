@@ -220,6 +220,33 @@ blockquote {
   color: #b3261e;
 }
 
+.boost {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.boost select {
+  width: auto;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  font-size: 14px;
+  border-collapse: collapse;
+}
+th,
+td {
+  padding: 8px 12px 8px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+td small {
+  display: block;
+}
+
 /* Search */
 .hero {
   margin: 12px 0 20px;
@@ -241,6 +268,11 @@ blockquote {
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 12px;
+}
+.narrow .search {
+  grid-template-columns: 1fr;
+  padding: 0;
+  border: 0;
 }
 .search label {
   margin: 0;

@@ -21,7 +21,8 @@ export function SignIn({ onSignedIn }) {
       <h1>For advocates</h1>
       <p className="note">
         Create your profile, free. Once we have checked your enrolment, clients
-        nearby with a matching case can find you. Everyone gets the same turns.
+        nearby with a matching case can find you. Clients can see every advocate
+        who fits, and AdvDesk picks a few to show first.
       </p>
       <form className="card" onSubmit={submit}>
         <label>

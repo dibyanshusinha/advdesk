@@ -19,6 +19,8 @@ const TABLES = [
      declared_at DOUBLE PRECISION NOT NULL, verified_at DOUBLE PRECISION, note TEXT NOT NULL DEFAULT '')`,
   `CREATE UNIQUE INDEX IF NOT EXISTS profiles_verified_enrolment
      ON profiles(enrolment_key) WHERE status = 'verified'`,
+  // Added later, so databases made before it gain the column.
+  `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS boosted_until DOUBLE PRECISION NOT NULL DEFAULT 0`,
   `CREATE TABLE IF NOT EXISTS reviews (
      id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
      account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -119,19 +121,21 @@ export async function createDirectoryStore(database) {
       return rows.length > 0;
     },
     /** Everyone a search for this kind of case may show. */
-    async available(practice) {
+    async available(practice, now) {
       const rows = await query(
-        "SELECT account_id, data, last_shown, verified_at FROM profiles WHERE status = 'verified' AND taking_cases AND data->'practices' ? $1",
-        [practice],
+        "SELECT account_id, data, last_shown, verified_at, boosted_until > $2 AS boosted FROM profiles WHERE status = 'verified' AND taking_cases AND data->'practices' ? $1",
+        [practice, now],
       );
       return rows.map((row) => ({
         id: row.account_id,
-        lastShown: row.last_shown,
+        lastSuggested: row.last_shown,
+        boosted: row.boosted,
         verifiedAt: row.verified_at,
         profile: row.data,
       }));
     },
-    async markShown(ids, now) {
+    /** Remember who was suggested, so that others go first next time. */
+    async markSuggested(ids, now) {
       await query(
         "UPDATE profiles SET last_shown = $1 WHERE account_id = ANY($2::int[])",
         [now, ids],
@@ -151,6 +155,7 @@ export async function createDirectoryStore(database) {
         ...read(row),
         signInEmail: row.email,
         sameEnrolment: row.same_enrolment,
+        boostedUntil: row.boosted_until,
         reviews: reviews
           .filter(({ account_id }) => account_id === row.account_id)
           .map(({ decision, note, at }) => ({ decision, note, at })),
@@ -162,7 +167,7 @@ export async function createDirectoryStore(database) {
       try {
         return await transaction(async (query) => {
           const updated = await query(
-            `UPDATE profiles SET status = $1, note = $2, verified_at = $3, version = version + 1
+            `UPDATE profiles SET status = $1, note = $2, verified_at = $3, version = version + 1, boosted_until = 0
              WHERE account_id = $4 AND version = $5 RETURNING account_id`,
             [
               verified ? "verified" : "returned",
@@ -183,6 +188,24 @@ export async function createDirectoryStore(database) {
         if (error.code === UNIQUE_VIOLATION) return "duplicate";
         throw error;
       }
+    },
+    /**
+     * Show a verified advocate more often until a time, or stop (0). The reason joins
+     * the private review history. False if the profile is not verified.
+     */
+    boost(accountId, { until, note, now }) {
+      return transaction(async (query) => {
+        const [row] = await query(
+          "UPDATE profiles SET boosted_until = $1 WHERE account_id = $2 AND status = 'verified' RETURNING version",
+          [until, accountId],
+        );
+        if (!row) return false;
+        await query(
+          "INSERT INTO reviews (account_id, version, decision, note, at) VALUES ($1, $2, $3, $4, $5)",
+          [accountId, row.version, until ? "boost" : "unboost", note, now],
+        );
+        return true;
+      });
     },
     close: () => database.close(),
   };
