@@ -230,10 +230,6 @@ button:disabled {
   max-width: 440px;
 }
 
-.login .role-choice {
-  margin: 4px 0;
-}
-
 .home-advocate {
   margin-top: 28px;
   color: var(--muted);

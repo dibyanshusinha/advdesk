@@ -34,8 +34,8 @@ export function MyRequests({ mine, setMine, end, busy: ending }) {
     <section id="my-requests">
       <h1>My requests</h1>
       <p className="note">
-        {mine.practice} near {mine.place}. This list is kept in this browser
-        only, so come back here to see answers.
+        {mine.practice} near {mine.place}. We do not send emails yet, so log in
+        here to see answers.
       </p>
       <ErrorText error={error} />
       {!mine.requests.length && <p className="card">No requests yet.</p>}

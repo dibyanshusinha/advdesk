@@ -1,13 +1,15 @@
 /**
  * The client's side: the advocates who fit a prepared matter, and the requests sent to
- * them. An advocate's contact details come from the server only once they are chosen.
+ * them. Anyone with a matter can see the advocates; the requests need an account. An advocate's contact details come from the server only once they are chosen.
  */
 import { useEffect, useState } from "react";
+import { AccountSettings } from "./AccountSettings.jsx";
 import { client } from "./api.js";
 import { AdvocateList } from "./AdvocateList.jsx";
 import { ErrorText } from "./ErrorText.jsx";
 import { MyRequests } from "./MyRequests.jsx";
 import { RequestForm } from "./RequestForm.jsx";
+import { SignIn } from "./SignIn.jsx";
 import { Tabs } from "./Shell.jsx";
 import { readHandoff } from "./case-handoff.js";
 import { useAction } from "./use-action.js";
@@ -18,6 +20,7 @@ export function CasePage({ options }) {
   const [handoff] = useState(() => readHandoff(options));
   // undefined while loading, null when no request has been sent.
   const [mine, setMine] = useState(() => (client.active() ? undefined : null));
+  const [signedIn, setSignedIn] = useState(() => client.active());
   const [tab, setTab] = useState(() =>
     handoff && location.hash !== "#requests" ? "advocates" : "requests",
   );
@@ -29,28 +32,36 @@ export function CasePage({ options }) {
     const load = () => {
       if (!client.active()) return;
       client.api("/case").then(setMine, (problem) => {
-        if (problem.status === 404) {
+        if (problem.status === 401) {
           client.end();
-          setMine(null);
-        } else setFailure(problem);
+          setSignedIn(false);
+        }
+        if ([401, 404].includes(problem.status)) setMine(null);
+        else setFailure(problem);
       });
     };
     load();
     // Someone coming back to the tab wants to see new answers.
     addEventListener("focus", load);
     return () => removeEventListener("focus", load);
-  }, []);
+  }, [signedIn]);
 
   const end = run(async () => {
     await client.api("/case", { method: "DELETE" });
-    client.end();
     setMine(null);
     setTab("advocates");
   });
+  const leave = () => {
+    client.end();
+    setSignedIn(false);
+    setMine(null);
+  };
+  const account = signedIn && <Account leave={leave} />;
   const send = async (advocate) => {
     setMine(
       await client.api("/case/requests", { body: { advocateId: advocate.id } }),
     );
+    setSignedIn(true);
     setAsking(undefined);
     setTab("requests");
     scrollTo(0, 0);
@@ -64,7 +75,23 @@ export function CasePage({ options }) {
     ) : (
       <p role="status">Loading…</p>
     );
-  if (!mine && !handoff) return <StartWithMatter />;
+  if (!signedIn && !asking && location.hash === "#requests")
+    return (
+      <SignIn
+        role="client"
+        onSignedIn={() => {
+          setMine(undefined);
+          setSignedIn(true);
+        }}
+      />
+    );
+  if (!mine && !handoff)
+    return (
+      <>
+        <StartWithMatter />
+        {account}
+      </>
+    );
   const matter = handoff || mine;
   if (
     mine &&
@@ -94,7 +121,15 @@ export function CasePage({ options }) {
         matter={matter}
         options={options}
         send={() => send(asking)}
-        back={() => setAsking(undefined)}
+        back={() => {
+          setSignedIn(client.active());
+          setAsking(undefined);
+        }}
+        onOtherCase={(found) => {
+          setSignedIn(true);
+          setMine(found);
+          setAsking(undefined);
+        }}
       />
     );
   return (
@@ -116,6 +151,7 @@ export function CasePage({ options }) {
       {mine && (
         <div hidden={tab !== "requests"}>
           <MyRequests mine={mine} setMine={setMine} end={end} busy={busy} />
+          {account}
         </div>
       )}
       <div hidden={!!mine && tab !== "advocates"}>
@@ -131,6 +167,17 @@ export function CasePage({ options }) {
     </>
   );
 }
+
+const Account = ({ leave }) => (
+  <details id="account">
+    <summary>Your account</summary>
+    <AccountSettings
+      session={client}
+      kept="your login, your requests, and your name and phone number"
+      leave={leave}
+    />
+  </details>
+);
 
 const StartWithMatter = () => (
   <div className="card">

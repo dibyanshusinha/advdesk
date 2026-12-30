@@ -49,9 +49,9 @@ async function setup(t, config = LOCAL) {
     if (token) sent.set("Authorization", `Bearer ${token}`);
     return sent.send(body);
   };
-  const signUp = async (email) => {
+  const signUp = async (email, role = "advocate") => {
     const done = await call("post", "/sign-up", {
-      body: { email, password: PASSWORD },
+      body: { email, role, password: PASSWORD },
     });
     assert.equal(done.status, 200);
     // Tests create many accounts; stay under the limit of 20 an hour.
@@ -385,18 +385,23 @@ test("clients can ask for a minimum number of years since enrolment", async (t) 
 
 const DAY = 24 * 3_600_000;
 /** A client's case and the calls that act on it. */
-async function openCase({ call, page }) {
-  const { token } = (
-    await call("post", "/case", {
-      body: {
-        ...ranchi,
-        note: "Bail needed after an arrest today",
-        name: "Client Example",
-        phone: "98765 00000",
-        consent: true,
-      },
-    })
-  ).body;
+async function openCase({ call, page, signUp }) {
+  const token = await signUp("client@example.test", "client");
+  assert.equal(
+    (
+      await call("post", "/case", {
+        token,
+        body: {
+          ...ranchi,
+          note: "Bail needed after an arrest today",
+          name: "Client Example",
+          phone: "98765 00000",
+          consent: true,
+        },
+      })
+    ).status,
+    200,
+  );
   const act = (method, path = "", body) =>
     call(method, `/case${path}`, { token, body });
   const found = await page();
@@ -405,6 +410,7 @@ async function openCase({ call, page }) {
       (advocate) => advocate.name === name,
     ).id;
   return {
+    token,
     act,
     ask: (name) => act("post", "/requests", { advocateId: idOf(name) }),
     requests: async () => (await act("get")).body.requests,
@@ -480,7 +486,13 @@ test("a request lapses after 24 hours, and a case after 90 days", async (t) => {
   });
   assert.equal(late.status, 409);
   clock.now += 89 * DAY;
-  assert.equal((await client.act("get")).status, 404);
+  const again = await call("post", "/sign-in", {
+    body: { email: "client@example.test", role: "client", password: PASSWORD },
+  });
+  assert.equal(
+    (await call("get", "/case", { token: again.body.token })).status,
+    404,
+  );
 });
 
 test("a client waits for three advocates at a time and can withdraw", async (t) => {
@@ -515,7 +527,8 @@ test("an advocate taken down neither gets requests nor sees clients", async (t) 
 });
 
 test("a case needs consent and complete details", async (t) => {
-  const { call } = await setup(t);
+  const { call, signUp } = await setup(t);
+  const token = await signUp("client@example.test", "client");
   const body = {
     ...ranchi,
     note: "Bail needed",
@@ -531,11 +544,85 @@ test("a case needs consent and complete details", async (t) => {
     { matter: "MATTER" },
   ]) {
     const refused = await call("post", "/case", {
+      token,
       body: { ...body, ...change },
     });
     assert.equal(refused.status, 400);
   }
-  assert.equal((await call("get", "/case")).status, 404);
+  assert.equal((await call("get", "/case", { token })).status, 404);
+});
+
+test("only a client's own account opens and reads their case", async (t) => {
+  const context = await setup(t);
+  const { call, signUp, verified } = context;
+  const asha = await verified("Asha");
+  const client = await openCase(context);
+  await client.ask("Asha");
+  assert.equal((await call("get", "/case")).status, 401);
+  assert.equal((await call("get", "/case", { token: asha })).status, 403);
+  assert.equal(
+    (await call("get", "/me/requests", { token: client.token })).status,
+    403,
+  );
+  const other = await signUp("other@example.test", "client");
+  assert.equal((await call("get", "/case", { token: other })).status, 404);
+  const [{ id }] = await client.requests();
+  const withdraw = await call("post", `/case/requests/${id}/withdraw`, {
+    token: other,
+  });
+  assert.equal(withdraw.status, 409);
+  // One case at a time, seen from any device.
+  const second = await client.act("post", "", {
+    ...ranchi,
+    note: "Another",
+    name: "Client Example",
+    phone: "98765 00000",
+    consent: true,
+  });
+  assert.equal(second.status, 409);
+  const login = (role) =>
+    call("post", "/sign-in", {
+      body: { email: "client@example.test", role, password: PASSWORD },
+    });
+  const phone = (await login("client")).body.token;
+  const seen = await call("get", "/case", { token: phone });
+  assert.equal(seen.body.requests.length, 1);
+  // The same email can also be an advocate, as a separate account.
+  assert.equal((await login("advocate")).status, 400);
+  await signUp("client@example.test", "advocate");
+  assert.equal((await login("advocate")).status, 200);
+  assert.equal((await inbox(call, asha)).length, 1);
+  assert.equal((await call("delete", "/me", { token: phone })).status, 200);
+  assert.deepEqual(await inbox(call, asha), []);
+  assert.equal((await login("client")).status, 400);
+});
+
+test("a database from before client accounts keeps its advocates", async (t) => {
+  const database = await openLocal("memory://");
+  t.after(() => database.close());
+  await database.query(
+    "CREATE TABLE accounts (id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, created DOUBLE PRECISION NOT NULL)",
+  );
+  await database.query(
+    "CREATE TABLE cases (id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, practice TEXT NOT NULL, place TEXT NOT NULL, note TEXT NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL, created DOUBLE PRECISION NOT NULL)",
+  );
+  await database.query(
+    "INSERT INTO accounts (email, password_hash, created) VALUES ('asha@example.test', 'x', 1)",
+  );
+  await database.query(
+    "INSERT INTO cases (token_hash, practice, place, note, name, phone, created) VALUES ('t', 'p', 'c', 'n', 'Client', '1', 1)",
+  );
+  await createDirectoryStore(database);
+  // Starting again changes nothing more.
+  const store = await createDirectoryStore(database);
+  const same = { email: "asha@example.test", passwordHash: "x", now: 1 };
+  assert.ok(await store.accountByEmail(same.email, "advocate"));
+  assert.equal(
+    await store.createAccount({ ...same, role: "advocate" }),
+    undefined,
+  );
+  assert.ok(await store.createAccount({ ...same, role: "client" }));
+  assert.equal((await database.query("SELECT * FROM cases")).length, 1);
 });
 
 test("only the administrator's search has contact details, and it uses no turns", async (t) => {
@@ -554,7 +641,7 @@ test("changing the password signs out other devices", async (t) => {
   const old = await signUp("asha@example.test");
   const signIn = (password) =>
     call("post", "/sign-in", {
-      body: { email: "asha@example.test", password },
+      body: { email: "asha@example.test", role: "advocate", password },
     });
   const { token } = (await signIn(PASSWORD)).body;
   const change = (current) =>
@@ -613,18 +700,22 @@ test("only the right password signs in, and the email is not case-sensitive", as
   const { call, signUp } = await setup(t);
   await signUp("asha@example.test");
   const signIn = (email, password) =>
-    call("post", "/sign-in", { body: { email, password } });
+    call("post", "/sign-in", { body: { email, role: "advocate", password } });
   assert.equal((await signIn("Asha@Example.test ", PASSWORD)).status, 200);
   const wrong = await signIn("asha@example.test", "not the password");
   const unknown = await signIn("nobody@example.test", PASSWORD);
   assert.equal(wrong.status, 400);
   assert.deepEqual(unknown.body, wrong.body);
   const again = await call("post", "/sign-up", {
-    body: { email: "ASHA@example.test", password: "another password" },
+    body: {
+      email: "ASHA@example.test",
+      role: "advocate",
+      password: "another password",
+    },
   });
   assert.equal(again.status, 409);
   const short = await call("post", "/sign-up", {
-    body: { email: "new@example.test", password: "short" },
+    body: { email: "new@example.test", role: "advocate", password: "short" },
   });
   assert.equal(short.status, 400);
 });
@@ -647,7 +738,11 @@ test("signing out ends the session and deleting removes everything", async (t) =
   assert.equal((await call("get", "/me", { token: first })).status, 401);
   const { token } = (
     await call("post", "/sign-in", {
-      body: { email: "asha@example.test", password: PASSWORD },
+      body: {
+        email: "asha@example.test",
+        role: "advocate",
+        password: PASSWORD,
+      },
     })
   ).body;
   assert.equal((await call("delete", "/me", { token })).status, 200);
@@ -757,6 +852,7 @@ test("the made-up advocates cover every kind of case and replace only themselves
   const store = await createDirectoryStore(database);
   const own = await store.createAccount({
     email: "asha@example.test",
+    role: "advocate",
     passwordHash: "x",
     now: 1,
   });
@@ -773,5 +869,8 @@ test("the made-up advocates cover every kind of case and replace only themselves
   const criminal = await store.available("Criminal defence", Date.now());
   assert.ok(whoFits(criminal, "Ranchi, Jharkhand").length > 23);
   assert.equal(await removeTestAdvocates(database), 200);
-  assert.equal((await store.accountByEmail("asha@example.test")).id, own);
+  assert.equal(
+    (await store.accountByEmail("asha@example.test", "advocate")).id,
+    own,
+  );
 });

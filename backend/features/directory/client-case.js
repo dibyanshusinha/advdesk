@@ -1,6 +1,6 @@
 /**
- * A client's requests to advocates. There is no client account: sending the first
- * request opens a case, and the token returned then is kept in that browser. The server
+ * A client's requests to advocates. A client needs an account only to send one, so that
+ * they can see the answers on any device. The first request opens their case. The server
  * learns only what the client typed in the request form. An advocate sees the kind of
  * case, the city and the note; name and phone numbers are exchanged once the client
  * chooses that advocate.
@@ -12,7 +12,6 @@ import { whoFits } from "./matching.js";
 import { parse } from "./parse.js";
 import { contactDetails, line, phoneNumber } from "./profile.js";
 import { createRateLimit } from "./rate-limit.js";
-import { bearerHash, newToken } from "./sign-in.js";
 
 const HOUR = 3_600_000;
 export const MAX_NOTE = 500;
@@ -23,8 +22,11 @@ const REFUSED = {
   waiting: `You can wait for ${MAX_WAITING} replies at a time. Withdraw one, or wait for an answer.`,
 };
 
-/** caseSchema: { practice, place }. card: the public view of an advocate. */
-export function createClientCase(store, { now, clientOf, caseSchema, card }) {
+/**
+ * caseSchema: { practice, place }. card: the public view of an advocate.
+ * Mount it where only a signed-in client can reach it, as req.account.
+ */
+export function createClientCase(store, { now, caseSchema, card }) {
   const router = express.Router();
   const newCases = createRateLimit({ limit: 10, windowMs: HOUR, now });
   const detailsSchema = caseSchema.extend({
@@ -37,8 +39,8 @@ export function createClientCase(store, { now, clientOf, caseSchema, card }) {
     advocateId: z.number().int().min(1).max(2_000_000_000),
   });
 
-  const send = async (tokenHash, res) => {
-    const found = await store.cases.find(tokenHash, now());
+  const send = async (clientId, res) => {
+    const found = await store.cases.find(clientId, now());
     if (!found)
       return res.status(404).json({ error: "This case has ended or expired." });
     res.json({
@@ -60,30 +62,28 @@ export function createClientCase(store, { now, clientOf, caseSchema, card }) {
   router.post("/", async (req, res) => {
     const body = parse(detailsSchema, req, res);
     if (!body) return;
-    if (!newCases(clientOf(req)))
+    if (!newCases(req.account.id))
       return res
         .status(429)
         .json({ error: "Too many requests. Please try again in an hour." });
-    const { token, tokenHash } = newToken();
-    await store.cases.create({ ...body, tokenHash, now: now() });
-    res.json({ token });
+    const clientId = req.account.id;
+    if (!(await store.cases.create({ ...body, clientId, now: now() })))
+      return res
+        .status(409)
+        .json({ error: "You have another case open. End that one first." });
+    await send(clientId, res);
   });
 
-  router.use((req, res, next) => {
-    req.caseToken = bearerHash(req);
-    if (req.caseToken) return next();
-    res.status(404).json({ error: "This case has ended or expired." });
-  });
-  router.get("/", (req, res) => send(req.caseToken, res));
+  router.get("/", (req, res) => send(req.account.id, res));
   router.delete("/", async (req, res) => {
-    await store.cases.delete(req.caseToken);
+    await store.cases.delete(req.account.id);
     res.json({});
   });
   router.post("/requests", async (req, res) => {
     const body = parse(requestSchema, req, res);
     if (!body) return;
-    const found = await store.cases.find(req.caseToken, now());
-    if (!found) return send(req.caseToken, res);
+    const found = await store.cases.find(req.account.id, now());
+    if (!found) return send(req.account.id, res);
     const fitting = whoFits(
       await store.available(found.practice, now()),
       found.place,
@@ -93,18 +93,18 @@ export function createClientCase(store, { now, clientOf, caseSchema, card }) {
         .status(409)
         .json({ error: "This advocate is not taking new cases now." });
     const outcome = await store.cases.request(
-      req.caseToken,
+      req.account.id,
       body.advocateId,
       now(),
     );
     if (REFUSED[outcome])
       return res.status(409).json({ error: REFUSED[outcome] });
-    await send(req.caseToken, res);
+    await send(req.account.id, res);
   });
   const change = (action, error) => async (req, res) => {
-    if (!(await store.cases[action](req.caseToken, req.recordId)))
+    if (!(await store.cases[action](req.account.id, req.recordId)))
       return res.status(409).json({ error });
-    await send(req.caseToken, res);
+    await send(req.account.id, res);
   };
   router.param("id", recordId);
   router.post(

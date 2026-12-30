@@ -99,7 +99,10 @@ try {
     await page.getByRole("button", { name: "Send request" }).first().click();
     await page.getByLabel(/^Your name/).fill("Client Example");
     await page.getByLabel("Your phone number").fill("98000 11111");
+    await page.getByLabel("Your email").fill(`${name}@example.test`);
+    await page.getByLabel("Password").fill("correct horse battery");
     await page.getByLabel(/I agree/).check();
+    await shoot("4b-request");
     await page.getByRole("button", { name: "Send request" }).click();
     await page.getByText("Waiting for an answer until").waitFor();
     await page.getByRole("link", { name: /Back to your matter/ }).click();
@@ -109,9 +112,14 @@ try {
     await header("My requests").click();
     await page.getByText("Waiting for an answer until").waitFor();
 
-    // An advocate logs in from the same header, which then leads to the account.
-    await header("Log in").click();
+    // The client logs out, and an advocate logs in on the same page.
+    await page.getByText("Your account", { exact: true }).click();
+    await page.getByRole("button", { name: "Log out" }).click();
     await page.getByRole("heading", { name: "Log in" }).waitFor();
+    await header("Log in").waitFor();
+    await shoot("6-client-log-in");
+    await page.getByRole("link", { name: "Advocate" }).click();
+    await page.getByText("See requests from clients").waitFor();
     await shoot("6-log-in");
     await page.getByLabel("Your email").fill("test.advocate001@example.com");
     await page.getByLabel("Password").fill(TEST_PASSWORD);
@@ -124,9 +132,13 @@ try {
     await page.getByRole("button", { name: "Settings" }).click();
     await page.getByRole("button", { name: "Log out" }).click();
     await header("Log in").waitFor();
-    // The Client side of the login page is the interview, which needs no account.
+    // A client who logs in again finds the request they sent.
     await page.getByRole("link", { name: "Client" }).click();
-    await page.waitForURL(home);
+    await page.getByText("See the answers to your requests").waitFor();
+    await page.getByLabel("Your email").fill(`${name}@example.test`);
+    await page.getByLabel("Password").fill("correct horse battery");
+    await page.getByRole("button", { name: "Log in" }).click();
+    await page.getByText("Waiting for an answer until").waitFor();
     await context.close();
   }
 

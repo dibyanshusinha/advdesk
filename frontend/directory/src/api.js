@@ -5,7 +5,7 @@
  */
 import {
   ADVOCATE_TOKEN,
-  CASE_TOKEN,
+  CLIENT_TOKEN,
   siteSession,
 } from "../../src/shared/site-session.js";
 
@@ -60,4 +60,6 @@ const session = (key) => ({
 });
 export const advocate = session(ADVOCATE_TOKEN);
 export const admin = session("advdesk-admin-token");
-export const client = session(CASE_TOKEN);
+export const client = session(CLIENT_TOKEN);
+/** By the role an account has on the server. */
+export const sessions = { advocate, client };

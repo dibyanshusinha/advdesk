@@ -1,16 +1,31 @@
-/** The first request of a case: what the advocate will see, now and once chosen. */
+/**
+ * The first request of a case: what the advocate will see, now and once chosen. This is
+ * where a client first needs an account, so it is part of the same form.
+ */
 import { useState } from "react";
-import { api, client } from "./api.js";
+import { client } from "./api.js";
 import { ErrorText } from "./ErrorText.jsx";
+import { LoginFields, enter } from "./SignIn.jsx";
 import { useAction } from "./use-action.js";
 
-export function RequestForm({ advocate, matter, options, send, back }) {
+export function RequestForm({
+  advocate,
+  matter,
+  options,
+  send,
+  back,
+  onOtherCase,
+}) {
   const [draft, setDraft] = useState({
     note: matter.note || "",
     name: "",
     phone: "",
   });
   const [consent, setConsent] = useState(false);
+  const [login, setLogin] = useState({ email: "", password: "" });
+  const [creating, setCreating] = useState(true);
+  // Read once: the fields stay while the request is being sent.
+  const [loggedIn, setLoggedIn] = useState(() => client.active());
   const { busy, error, run } = useAction();
   const field = (name) => ({
     name,
@@ -21,13 +36,18 @@ export function RequestForm({ advocate, matter, options, send, back }) {
   });
   const submit = run(async () => {
     const { practice, place } = advocate.search;
-    // The case may be open already if only sending the request failed.
-    if (!client.active()) {
-      const { token } = await api("/case", {
+    if (!client.active()) await enter("client", creating, login);
+    setLoggedIn(true);
+    // An account may have a case already, also when only sending the request failed.
+    const open = await client.api("/case").catch((problem) => {
+      if (problem.status !== 404) throw problem;
+    });
+    if (open && (open.practice !== practice || open.place !== place))
+      return onOtherCase(open);
+    if (!open)
+      await client.api("/case", {
         body: { ...draft, practice, place, consent },
       });
-      client.start(token);
-    }
     await send();
   });
   return (
@@ -60,6 +80,29 @@ export function RequestForm({ advocate, matter, options, send, back }) {
             Only the advocate you choose in the end sees your name and number.
           </small>
         </label>
+        {!loggedIn && (
+          <fieldset id="request-login">
+            <legend>
+              {creating ? "Create your login" : "Log in to your account"}
+            </legend>
+            <p className="note">
+              So that you can see the answers on any device.
+            </p>
+            <LoginFields
+              role="client"
+              creating={creating}
+              draft={login}
+              setDraft={setLogin}
+            />
+            <button
+              className="link"
+              type="button"
+              onClick={() => setCreating(!creating)}
+            >
+              {creating ? "I already have an account" : "I am new here"}
+            </button>
+          </fieldset>
+        )}
         <label className="tick">
           <input
             type="checkbox"
@@ -68,7 +111,8 @@ export function RequestForm({ advocate, matter, options, send, back }) {
             onChange={(event) => setConsent(event.target.checked)}
           />
           I agree to AdvDesk keeping these details for up to 90 days and sharing
-          them as described here. I can delete them at any time.
+          them as described here. My login is kept until I delete it. I can
+          delete everything at any time.
         </label>
         <button className="primary" disabled={busy}>
           {busy ? "Sending…" : "Send request"}

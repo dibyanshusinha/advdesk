@@ -58,7 +58,8 @@ export function AdvocatePage({ options }) {
     setMe(undefined);
     setSignedIn(false);
   };
-  if (!signedIn) return <SignIn onSignedIn={() => setSignedIn(true)} />;
+  if (!signedIn)
+    return <SignIn role="advocate" onSignedIn={() => setSignedIn(true)} />;
   if (failure) return <ErrorText error={failure} />;
   if (!me) return <p role="status">Loading…</p>;
   return <Account me={me} setMe={setMe} leave={leave} options={options} />;

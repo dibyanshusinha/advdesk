@@ -1,9 +1,10 @@
 /**
- * Sign-in for advocates (email and password) and for the administrator (one key).
+ * Sign-in for advocates and clients (email and password) and for the administrator (one
+ * key). The same email may have one account in each role.
  * The page is on another site than this server, where browsers block cookies, so a
  * session is a token the page sends back in the Authorization header. The database
  * holds only a slow hash of each password and a hash of each token.
- * No email is sent yet: an address is not proved to be the advocate's, and a forgotten
+ * No email is sent yet: an address is not proved to be theirs, and a forgotten
  * password cannot be reset. Add both before real advocates join.
  */
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
@@ -16,7 +17,7 @@ const COST = { N: 2 ** 14, r: 8, p: 5 };
 const sha256 = (value) => createHash("sha256").update(value).digest();
 const tokenHash = (token) => sha256(token).toString("hex");
 /** A token to give away once, and the hash of it to keep. */
-export function newToken() {
+function newToken() {
   const token = randomBytes(32).toString("base64url");
   return { token, tokenHash: tokenHash(token) };
 }
@@ -46,17 +47,18 @@ export function createSignIn(store, { adminKey, now }) {
   };
   return {
     /** A session token for the new account, or undefined if the email is taken. */
-    async signUp({ email, password }) {
+    async signUp({ email, password, role }) {
       const accountId = await store.createAccount({
         email,
+        role,
         passwordHash: await hashPassword(password),
         now: now(),
       });
       return accountId && open({ accountId }, SESSION_MS);
     },
     /** A session token, or undefined for a wrong email or password. */
-    async signIn({ email, password }) {
-      const account = await store.accountByEmail(email);
+    async signIn({ email, password, role }) {
+      const account = await store.accountByEmail(email, role);
       const matches = await passwordMatches(
         password,
         account?.passwordHash ?? NOBODY,
@@ -70,7 +72,7 @@ export function createSignIn(store, { adminKey, now }) {
         ? open({ accountId: null }, ADMIN_SESSION_MS)
         : undefined;
     },
-    /** { admin: true }, { id, email }, or undefined when signed out. */
+    /** { admin: true }, { id, email, role }, or undefined when signed out. */
     async session(req) {
       const hash = bearerHash(req);
       return hash && store.session(hash, now());
@@ -94,7 +96,7 @@ export function createSignIn(store, { adminKey, now }) {
 }
 
 /** The hash of the token sent with a request, if any. */
-export function bearerHash(req) {
+function bearerHash(req) {
   const [, token] = /^Bearer (\S+)$/.exec(req.headers.authorization) || [];
   return token && tokenHash(token);
 }

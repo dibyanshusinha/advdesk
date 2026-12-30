@@ -140,7 +140,12 @@ export async function addTestAdvocates(database, store, now = Date.now()) {
   const advocates = testAdvocates(now);
   for (const { email, profile, status, takingCases, boosted } of advocates) {
     const data = profileSchema.parse(profile);
-    const id = await store.createAccount({ email, passwordHash, now });
+    const id = await store.createAccount({
+      email,
+      role: "advocate",
+      passwordHash,
+      now,
+    });
     const key = enrolmentKey(data);
     await store.saveProfile(id, { data, enrolmentKey: key, needsReview, now });
     if (!takingCases) await store.setTakingCases(id, false);

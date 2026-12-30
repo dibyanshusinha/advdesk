@@ -1,7 +1,7 @@
 /**
  * Clients' requests to advocates, in the directory's Postgres. A case holds only what
- * the client typed to send a request: never a conversation or a matter. It is deleted
- * when the client ends it, or after KEEP_MS.
+ * the client typed to send a request: never a conversation or a matter. A client has one
+ * case at a time. It is deleted when they end it or delete their account, or after KEEP_MS.
  *
  * A request goes from waiting to accepted or declined by the advocate, or withdrawn by
  * the client. The client then chooses one accepted request, which closes the others.
@@ -14,9 +14,12 @@ export const MAX_REQUESTS = 10;
 
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS cases (
-     id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE,
+     id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
      practice TEXT NOT NULL, place TEXT NOT NULL, note TEXT NOT NULL,
      name TEXT NOT NULL, phone TEXT NOT NULL, created DOUBLE PRECISION NOT NULL)`,
+  // Cases made before clients had accounts belong to nobody, and lapse with age.
+  `ALTER TABLE cases ADD COLUMN IF NOT EXISTS client_id INTEGER UNIQUE REFERENCES accounts(id) ON DELETE CASCADE`,
+  `ALTER TABLE cases DROP COLUMN IF EXISTS token_hash`,
   `CREATE TABLE IF NOT EXISTS requests (
      id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
      case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
@@ -41,27 +44,29 @@ export async function createCaseStore({ query, transaction }) {
   const forget = (now) =>
     query("DELETE FROM cases WHERE created <= $1", [now - KEEP_MS]);
   /** Run work(query, case) with the case locked; undefined if there is no such case. */
-  const withCase = (tokenHash, work) =>
+  const withCase = (clientId, work) =>
     transaction(async (query) => {
       const [found] = await query(
-        "SELECT * FROM cases WHERE token_hash = $1 FOR UPDATE",
-        [tokenHash],
+        "SELECT * FROM cases WHERE client_id = $1 FOR UPDATE",
+        [clientId],
       );
       return found && work(query, found);
     });
   return {
-    async create({ tokenHash, practice, place, note, name, phone, now }) {
+    /** False if the client already has a case. */
+    async create({ clientId, practice, place, note, name, phone, now }) {
       await forget(now);
-      await query(
-        "INSERT INTO cases (token_hash, practice, place, note, name, phone, created) VALUES ($1, $2, $3, $4, $5, $6, $7)",
-        [tokenHash, practice, place, note, name, phone, now],
+      const rows = await query(
+        "INSERT INTO cases (client_id, practice, place, note, name, phone, created) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (client_id) DO NOTHING RETURNING id",
+        [clientId, practice, place, note, name, phone, now],
       );
+      return rows.length > 0;
     },
     /** The client's case with its requests, or undefined. */
-    async find(tokenHash, now) {
+    async find(clientId, now) {
       await forget(now);
-      const [found] = await query("SELECT * FROM cases WHERE token_hash = $1", [
-        tokenHash,
+      const [found] = await query("SELECT * FROM cases WHERE client_id = $1", [
+        clientId,
       ]);
       if (!found) return undefined;
       const rows = await query(
@@ -81,12 +86,12 @@ export async function createCaseStore({ query, transaction }) {
         })),
       };
     },
-    async delete(tokenHash) {
-      await query("DELETE FROM cases WHERE token_hash = $1", [tokenHash]);
+    async delete(clientId) {
+      await query("DELETE FROM cases WHERE client_id = $1", [clientId]);
     },
     /** "sent", or why not: "chosen", "waiting", "limit" or "repeated". */
-    request(tokenHash, advocateId, now) {
-      return withCase(tokenHash, async (query, { id }) => {
+    request(clientId, advocateId, now) {
+      return withCase(clientId, async (query, { id }) => {
         const sent = (
           await query("SELECT * FROM requests WHERE case_id = $1", [id])
         ).map((row) => ({ ...read(row, now), advocateId: row.account_id }));
@@ -105,8 +110,8 @@ export async function createCaseStore({ query, transaction }) {
       });
     },
     /** Pick one advocate who accepted. False if that is not possible any more. */
-    choose(tokenHash, requestId) {
-      return withCase(tokenHash, async (query, { id }) => {
+    choose(clientId, requestId) {
+      return withCase(clientId, async (query, { id }) => {
         const chosen = await query(
           `UPDATE requests SET status = 'chosen' FROM profiles
            WHERE id = $1 AND case_id = $2 AND requests.status = 'accepted'
@@ -122,8 +127,8 @@ export async function createCaseStore({ query, transaction }) {
         return true;
       });
     },
-    withdraw(tokenHash, requestId) {
-      return withCase(tokenHash, async (query, { id }) => {
+    withdraw(clientId, requestId) {
+      return withCase(clientId, async (query, { id }) => {
         const rows = await query(
           "UPDATE requests SET status = 'withdrawn' WHERE id = $1 AND case_id = $2 AND status IN ('waiting', 'accepted', 'chosen') RETURNING id",
           [requestId, id],

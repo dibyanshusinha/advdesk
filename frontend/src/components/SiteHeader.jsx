@@ -15,9 +15,9 @@ export function SiteHeader({ home, directory, current, onHome }) {
     siteSession.subscribe,
     siteSession.isAdvocate,
   );
-  const hasCase = useSyncExternalStore(
+  const isClient = useSyncExternalStore(
     siteSession.subscribe,
-    siteSession.hasCase,
+    siteSession.isClient,
   );
   const link = (name) => ({
     "aria-current": current === name ? "page" : undefined,
@@ -39,17 +39,18 @@ export function SiteHeader({ home, directory, current, onHome }) {
             <a href={home} onClick={goHome} {...link("case")}>
               Your case
             </a>
-            {hasCase && (
+            {isClient && (
               <a href={`${directory}#requests`} {...link("requests")}>
                 My requests
               </a>
             )}
-            {isAdvocate ? (
+            {isAdvocate && (
               <a href={directory} {...link("advocate")}>
                 My account
               </a>
-            ) : (
-              <a className="log-in" href={directory}>
+            )}
+            {!isAdvocate && !isClient && (
+              <a className="log-in" href={`${directory}#requests`}>
                 Log in
               </a>
             )}

@@ -1,5 +1,5 @@
 /**
- * Advocate accounts, profiles and reviews, in Postgres. This database is separate from
+ * Accounts of advocates and clients, and advocates' profiles and reviews, in Postgres. This database is separate from
  * the conversation database, and must never hold a client's conversation or matter.
  * Clients' requests are in case-requests.js.
  * Times are milliseconds since 1970.
@@ -8,8 +8,14 @@ import { createCaseStore } from "./case-requests.js";
 
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS accounts (
-     id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, email TEXT NOT NULL UNIQUE,
+     id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, email TEXT NOT NULL,
      password_hash TEXT NOT NULL, created DOUBLE PRECISION NOT NULL)`,
+  // Added later: before clients had accounts, every account was an advocate's.
+  `ALTER TABLE accounts ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'advocate'
+     CHECK (role IN ('advocate', 'client'))`,
+  // One person may be both, with separate accounts.
+  `ALTER TABLE accounts DROP CONSTRAINT IF EXISTS accounts_email_key`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS accounts_email_role ON accounts(email, role)`,
   // A session without an account is the administrator's.
   `CREATE TABLE IF NOT EXISTS sessions (
      token_hash TEXT PRIMARY KEY, account_id INTEGER REFERENCES accounts(id) ON DELETE CASCADE,
@@ -46,18 +52,18 @@ export async function createDirectoryStore(database) {
   for (const table of TABLES) await query(table);
   return {
     cases: await createCaseStore(database),
-    /** The new account's ID, or undefined if the email already has one. */
-    async createAccount({ email, passwordHash, now }) {
+    /** The new account's ID, or undefined if the email already has one in this role. */
+    async createAccount({ email, role, passwordHash, now }) {
       const [row] = await query(
-        "INSERT INTO accounts (email, password_hash, created) VALUES ($1, $2, $3) ON CONFLICT (email) DO NOTHING RETURNING id",
-        [email, passwordHash, now],
+        "INSERT INTO accounts (email, role, password_hash, created) VALUES ($1, $2, $3, $4) ON CONFLICT (email, role) DO NOTHING RETURNING id",
+        [email, role, passwordHash, now],
       );
       return row?.id;
     },
-    async accountByEmail(email) {
+    async accountByEmail(email, role) {
       const [row] = await query(
-        'SELECT id, password_hash AS "passwordHash" FROM accounts WHERE email = $1',
-        [email],
+        'SELECT id, password_hash AS "passwordHash" FROM accounts WHERE email = $1 AND role = $2',
+        [email, role],
       );
       return row;
     },
@@ -81,7 +87,7 @@ export async function createDirectoryStore(database) {
         );
       });
     },
-    /** Removes the profile, sessions and reviews with the account. */
+    /** Removes everything that belongs to the account: a profile, or a client's case. */
     async deleteAccount(id) {
       await query("DELETE FROM accounts WHERE id = $1", [id]);
     },
@@ -95,13 +101,13 @@ export async function createDirectoryStore(database) {
     },
     async session(tokenHash, now) {
       const [row] = await query(
-        "SELECT account_id, email FROM sessions LEFT JOIN accounts ON accounts.id = account_id WHERE token_hash = $1 AND expires > $2",
+        "SELECT account_id, email, role FROM sessions LEFT JOIN accounts ON accounts.id = account_id WHERE token_hash = $1 AND expires > $2",
         [tokenHash, now],
       );
       if (!row) return undefined;
       return row.account_id === null
         ? { admin: true }
-        : { id: row.account_id, email: row.email };
+        : { id: row.account_id, email: row.email, role: row.role };
     },
     async deleteSession(tokenHash) {
       await query("DELETE FROM sessions WHERE token_hash = $1", [tokenHash]);

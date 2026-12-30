@@ -1,7 +1,7 @@
 /** Show the app only after login (GitHub Pages build; elsewhere there is no login). */
 import { useState } from "react";
 import { currentAccess, logIn } from "../browser/access.js";
-import { RoleChoice, SiteHeader } from "./SiteHeader.jsx";
+import { SiteHeader } from "./SiteHeader.jsx";
 import { browserOnly } from "../shared/api.js";
 
 export function LoginGate({ children }) {
@@ -29,11 +29,11 @@ export function LoginGate({ children }) {
       >
         <h1>Log in</h1>
         {import.meta.env.DIRECTORY_PAGE && (
-          <RoleChoice
-            role="client"
-            client="./"
-            advocate={import.meta.env.DIRECTORY_PAGE}
-          />
+          <p>
+            <a href={import.meta.env.DIRECTORY_PAGE}>
+              Log in as an advocate instead
+            </a>
+          </p>
         )}
         {/* Password managers save an entry under a user name. */}
         <input

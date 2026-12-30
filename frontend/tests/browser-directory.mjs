@@ -132,6 +132,9 @@ try {
   );
   await client.getByLabel(/^Your name/).fill("Client Example");
   await client.getByLabel("Your phone number").fill("98000 11111");
+  // The first request is where a client makes an account.
+  await client.getByLabel("Your email").fill("client@example.test");
+  await client.getByLabel("Password").fill("correct horse battery");
   await client.getByLabel(/I agree/).check();
   await shoot(client, "8-request");
   await client.getByRole("button", { name: "Send request" }).click();
@@ -146,6 +149,14 @@ try {
   await client.reload();
   await client.getByRole("button", { name: /My requests/ }).click();
   await client.getByRole("button", { name: "Choose this advocate" }).waitFor();
+  // The same requests are there on another device, after logging in.
+  const phone = await open();
+  await phone.goto(`${home}#requests`);
+  await phone.getByLabel("Your email").fill("client@example.test");
+  await phone.getByLabel("Password").fill("correct horse battery");
+  await shoot(phone, "10a-client-log-in");
+  await phone.getByRole("button", { name: "Log in" }).click();
+  await phone.getByRole("button", { name: "Choose this advocate" }).waitFor();
   await shoot(client, "10-accepted");
   await client.getByRole("button", { name: "Choose this advocate" }).click();
   await client.getByRole("link", { name: "+91 98765 43210" }).waitFor();

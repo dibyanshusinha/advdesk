@@ -41,12 +41,17 @@ const newPassword = z
   .string()
   .min(10, "Choose a password with at least 10 characters.")
   .max(200);
-const signUpSchema = z.strictObject({ email, password: newPassword });
+const role = z.enum(["advocate", "client"]);
+const signUpSchema = z.strictObject({ email, role, password: newPassword });
 const passwordSchema = z.strictObject({
   current: z.string().max(200),
   password: newPassword,
 });
-const signInSchema = z.strictObject({ email, password: z.string().max(200) });
+const signInSchema = z.strictObject({
+  email,
+  role,
+  password: z.string().max(200),
+});
 const adminSchema = z.strictObject({ key: z.string().min(1).max(200) });
 const submissionSchema = z.strictObject({
   profile: profileSchema,
@@ -93,18 +98,22 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
   const signInsPerEmail = createRateLimit({ limit: 20, windowMs: HOUR, now });
   const searches = createRateLimit({ limit: 120, windowMs: HOUR, now });
 
-  const signedInAs = (wanted) => async (req, res, next) => {
-    const session = await sessions.session(req);
-    if (!session)
-      return res.status(401).json({ error: "Sign in to continue." });
-    if (!!session.admin !== (wanted === "admin"))
-      return res
-        .status(403)
-        .json({ error: `Only an ${wanted} can do this. Sign out first.` });
-    req.account = session;
-    next();
-  };
+  const signedInAs =
+    (...wanted) =>
+    async (req, res, next) => {
+      const session = await sessions.session(req);
+      if (!session)
+        return res.status(401).json({ error: "Log in to continue." });
+      if (!wanted.includes(session.admin ? "admin" : session.role))
+        return res
+          .status(403)
+          .json({ error: "Your account cannot do this. Log out first." });
+      req.account = session;
+      next();
+    };
   const advocate = signedInAs("advocate");
+  const client = signedInAs("client");
+  const anyone = signedInAs("advocate", "client");
   const admin = signedInAs("admin");
   const tooMany = (res) =>
     res
@@ -156,7 +165,7 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
     const token = await sessions.signUp(body);
     if (!token)
       return res.status(409).json({
-        error: "This email already has an account. Sign in instead.",
+        error: "This email already has an account. Log in instead.",
       });
     res.json({ token });
   });
@@ -207,7 +216,7 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
       return res.status(404).json({ error: "Fill in your profile first." });
     res.json(await mine(req.account));
   });
-  router.put("/me/password", advocate, async (req, res) => {
+  router.put("/me/password", anyone, async (req, res) => {
     const body = parse(passwordSchema, req, res);
     if (!body) return;
     if (!signInsPerEmail(req.account.email)) return tooMany(res);
@@ -233,14 +242,15 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
         .json({ error: "This request can no longer be answered." });
     res.json({ requests: await store.cases.forAdvocate(id, now()) });
   });
-  router.delete("/me", advocate, async (req, res) => {
+  router.delete("/me", anyone, async (req, res) => {
     await store.deleteAccount(req.account.id);
     res.json({});
   });
 
   router.use(
     "/case",
-    createClientCase(store, { now, clientOf, caseSchema, card }),
+    client,
+    createClientCase(store, { now, caseSchema, card }),
   );
   router.post("/search", async (req, res) => {
     const body = parse(searchSchema, req, res);
