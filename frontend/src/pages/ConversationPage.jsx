@@ -21,6 +21,7 @@ export function ConversationPage() {
       aria-label={t("Conversation")}
       hidden={s.page !== "conversation"}
     >
+      <h1 className="unseen">{t("Conversation")}</h1>
       <VoiceOrb />
       <p className="state" id="voice-state" role="status">
         {t(s.status)}

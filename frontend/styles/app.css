@@ -1063,3 +1063,12 @@ dialog .actions {
 #matter-short summary {
   cursor: pointer;
 }
+
+/* Read out by screen readers only. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

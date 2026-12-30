@@ -10,6 +10,8 @@ export function VoiceOrb() {
   const { state: s, actions: a } = useWorkspace();
   const t = textIn(s.preferences.language);
   const ref = useRef(null);
+  // A reply waiting for its voice is not being spoken yet.
+  const mode = s.voiceWaiting ? "paused" : s.voiceMode;
   const reduced = s.preferences.motion;
   useEffect(() => {
     const canvas = ref.current;
@@ -27,7 +29,7 @@ export function VoiceOrb() {
       cancelAnimationFrame(frame);
       resize.disconnect();
     };
-  }, [reduced, s.voiceMode, s.page]);
+  }, [reduced, mode, s.page]);
   const loading = s.preferences.voice && s.ownVoice === "loading";
   return (
     <div className="orb-area">
@@ -40,7 +42,7 @@ export function VoiceOrb() {
         }
         aria-describedby="voice-state"
         aria-pressed={s.listening}
-        data-state={s.voiceMode}
+        data-state={mode}
         onClick={a.microphone}
       >
         <canvas
@@ -48,7 +50,7 @@ export function VoiceOrb() {
           className="wave-canvas"
           data-wave={
             { processing: 0.25, listening: 0.6, speaking: 0.8, paused: 0.1 }[
-              s.voiceMode
+              mode
             ] ?? 0.35
           }
           aria-hidden="true"
