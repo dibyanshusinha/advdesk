@@ -1,6 +1,7 @@
 /** Show the app only after login (GitHub Pages build; elsewhere there is no login). */
 import { useState } from "react";
 import { currentAccess, logIn } from "../browser/access.js";
+import { SiteHeader } from "./SiteHeader.jsx";
 import { browserOnly } from "../shared/api.js";
 
 export function LoginGate({ children }) {
@@ -12,9 +13,7 @@ export function LoginGate({ children }) {
   if (open) return children;
   return (
     <main className="app">
-      <header className="toolbar">
-        <strong>AdvDesk</strong>
-      </header>
+      <SiteHeader home="./" />
       <form
         className="login"
         id="login"
@@ -29,6 +28,13 @@ export function LoginGate({ children }) {
         }}
       >
         <h1>Log in</h1>
+        {import.meta.env.DIRECTORY_PAGE && (
+          <p>
+            <a href={import.meta.env.DIRECTORY_PAGE}>
+              Log in as an advocate instead
+            </a>
+          </p>
+        )}
         {/* Password managers save an entry under a user name. */}
         <input
           name="username"

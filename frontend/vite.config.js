@@ -1,4 +1,4 @@
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { PROVIDERS } from "./src/browser/providers.js";
@@ -44,12 +44,9 @@ export default defineConfig(({ mode }) => {
   const pages = mode === "pages";
   // Where a prepared matter leads: the advocate directory. Empty hides the button, as on
   // GitHub Pages until the directory's server has an address.
-  const { ADVDESK_DIRECTORY_PORT: port = 3003 } = pages
-    ? {}
-    : loadEnv(mode, path("../env/"), "ADVDESK_DIRECTORY_PORT");
   const directory = pages
     ? process.env.ADVDESK_DIRECTORY_API && "advocates/"
-    : `http://127.0.0.1:${port}/`;
+    : "/advocates/";
   return {
     root: path("./"),
     base: pages ? "./" : "/",

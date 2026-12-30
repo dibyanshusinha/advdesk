@@ -11,7 +11,12 @@ export function serverConfig() {
     throw new Error(
       "ADVDESK_CONVERSATION_PORT must be an integer between 1 and 65535",
     );
-  return { port, host: "127.0.0.1", forwardedHost: codespaceHost(port) };
+  return {
+    port,
+    host: "127.0.0.1",
+    forwardedHost: codespaceHost(port),
+    directoryPort: Number(process.env.ADVDESK_DIRECTORY_PORT || 3003),
+  };
 }
 
 /** For example "my-codespace-3002.app.github.dev"; undefined outside Codespaces. */

@@ -7,8 +7,9 @@
 import { randomBytes } from "node:crypto";
 import express from "express";
 import { z } from "zod";
-import { MAX_NOTE, createClientCase, recordId } from "./client-case.js";
+import { MAX_NOTE, STAGES, createClientCase, recordId } from "./client-case.js";
 import { parse } from "./parse.js";
+import { proposalSchema } from "./proposal.js";
 import { createSignIn } from "./sign-in.js";
 import { createRateLimit } from "./rate-limit.js";
 import { shuffled, suggest, whoFits } from "./matching.js";
@@ -18,6 +19,7 @@ import {
   MAX_CITIES,
   MAX_PRACTICES,
   PRACTICES,
+  anonymousProfile,
   contactDetails,
   enrolmentKey,
   needsReview,
@@ -41,12 +43,17 @@ const newPassword = z
   .string()
   .min(10, "Choose a password with at least 10 characters.")
   .max(200);
-const signUpSchema = z.strictObject({ email, password: newPassword });
+const role = z.enum(["advocate", "client"]);
+const signUpSchema = z.strictObject({ email, role, password: newPassword });
 const passwordSchema = z.strictObject({
   current: z.string().max(200),
   password: newPassword,
 });
-const signInSchema = z.strictObject({ email, password: z.string().max(200) });
+const signInSchema = z.strictObject({
+  email,
+  role,
+  password: z.string().max(200),
+});
 const adminSchema = z.strictObject({ key: z.string().min(1).max(200) });
 const submissionSchema = z.strictObject({
   profile: profileSchema,
@@ -76,6 +83,14 @@ const boostSchema = z.strictObject({
   days: z.union(BOOST_DAYS.map((days) => z.literal(days))),
   note: z.string().trim().min(5, "Write why, for your own record.").max(1000),
 });
+const chargeSchema = z.strictObject({
+  proposalAt: z.number(),
+  amount: z
+    .number({ error: "Enter the amount in rupees." })
+    .int("Enter whole rupees.")
+    .min(0)
+    .max(10_000_000, "Enter a smaller amount."),
+});
 const reviewSchema = z.strictObject({
   decision: z.enum(["verify", "return"]),
   version: z.number().int(),
@@ -86,25 +101,32 @@ const reviewSchema = z.strictObject({
     .max(1000),
 });
 
-export function createDirectoryController(store, { adminKey, now, clientOf }) {
+export function createDirectoryController(
+  store,
+  { adminKey, now, clientOf, testMoney },
+) {
   const router = express.Router();
   const sessions = createSignIn(store, { adminKey, now });
   const signInsPerClient = createRateLimit({ limit: 20, windowMs: HOUR, now });
   const signInsPerEmail = createRateLimit({ limit: 20, windowMs: HOUR, now });
   const searches = createRateLimit({ limit: 120, windowMs: HOUR, now });
 
-  const signedInAs = (wanted) => async (req, res, next) => {
-    const session = await sessions.session(req);
-    if (!session)
-      return res.status(401).json({ error: "Sign in to continue." });
-    if (!!session.admin !== (wanted === "admin"))
-      return res
-        .status(403)
-        .json({ error: `Only an ${wanted} can do this. Sign out first.` });
-    req.account = session;
-    next();
-  };
+  const signedInAs =
+    (...wanted) =>
+    async (req, res, next) => {
+      const session = await sessions.session(req);
+      if (!session)
+        return res.status(401).json({ error: "Log in to continue." });
+      if (!wanted.includes(session.admin ? "admin" : session.role))
+        return res
+          .status(403)
+          .json({ error: "Your account cannot do this. Log out first." });
+      req.account = session;
+      next();
+    };
   const advocate = signedInAs("advocate");
+  const client = signedInAs("client");
+  const anyone = signedInAs("advocate", "client");
   const admin = signedInAs("admin");
   const tooMany = (res) =>
     res
@@ -123,9 +145,9 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
     };
   };
 
-  const card = ({ id, profile, verifiedAt }) => ({
+  const card = ({ id, profile, verifiedAt }, identified) => ({
     id,
-    ...publicProfile(profile),
+    ...(identified ? publicProfile : anonymousProfile)(profile),
     years: yearsSince(profile.enrolmentDate, now()),
     checkedOn: verifiedAt && new Date(verifiedAt).toISOString().slice(0, 10),
   });
@@ -146,6 +168,9 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
       maxCities: MAX_CITIES,
       years: YEARS,
       maxNote: MAX_NOTE,
+      stages: STAGES,
+
+      testMoney,
     }),
   );
 
@@ -156,7 +181,7 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
     const token = await sessions.signUp(body);
     if (!token)
       return res.status(409).json({
-        error: "This email already has an account. Sign in instead.",
+        error: "This email already has an account. Log in instead.",
       });
     res.json({ token });
   });
@@ -207,7 +232,7 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
       return res.status(404).json({ error: "Fill in your profile first." });
     res.json(await mine(req.account));
   });
-  router.put("/me/password", advocate, async (req, res) => {
+  router.put("/me/password", anyone, async (req, res) => {
     const body = parse(passwordSchema, req, res);
     if (!body) return;
     if (!signInsPerEmail(req.account.email)) return tooMany(res);
@@ -224,23 +249,37 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
     }),
   );
   router.post("/me/requests/:id/answer", advocate, async (req, res) => {
-    const body = parse(z.strictObject({ accept: z.boolean() }), req, res);
+    // Null declines.
+    const answerSchema = z.strictObject({
+      proposal: proposalSchema.nullable(),
+    });
+    const body = parse(answerSchema, req, res);
     if (!body) return;
     const { id } = req.account;
-    if (!(await store.cases.answer(id, req.recordId, body.accept, now())))
+    if (!(await store.cases.answer(id, req.recordId, body.proposal, now())))
       return res
         .status(409)
         .json({ error: "This request can no longer be answered." });
     res.json({ requests: await store.cases.forAdvocate(id, now()) });
   });
-  router.delete("/me", advocate, async (req, res) => {
+  router.post("/me/requests/:id/no-conflict", advocate, async (req, res) => {
+    const { id } = req.account;
+    const cleared = { now: now(), connect: !testMoney };
+    if (!(await store.cases.clearConflict(id, req.recordId, cleared)))
+      return res.status(409).json({ error: "This request has already ended." });
+    res.json({ requests: await store.cases.forAdvocate(id, now()) });
+  });
+  router.delete("/me", anyone, async (req, res) => {
     await store.deleteAccount(req.account.id);
     res.json({});
   });
 
   router.use(
     "/case",
-    createClientCase(store, { now, clientOf, caseSchema, card }),
+    client,
+    createClientCase(store, {
+      ...{ now, caseSchema, card, testMoney },
+    }),
   );
   router.post("/search", async (req, res) => {
     const body = parse(searchSchema, req, res);
@@ -272,7 +311,7 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
     );
     const end = cursor.start + PAGE;
     const nearCard = ({ city, km, ...advocate }) => ({
-      ...card(advocate),
+      ...card(advocate, forAdmin),
       near: { city, km },
       ...(forAdmin && { contact: contactDetails(advocate.profile) }),
     });
@@ -287,6 +326,19 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
   router.get("/admin/requests", admin, async (_req, res) =>
     res.json({ requests: await store.cases.latest(now()) }),
   );
+  // Only a test: see "AdvDesk's charge" in docs/architecture/advocate-directory.md.
+  router.put("/admin/requests/:id/charge", admin, async (req, res) => {
+    const body = parse(chargeSchema, req, res);
+    if (!body) return;
+    if (
+      !testMoney ||
+      !(await store.cases.setCharge(req.recordId, { ...body, now: now() }))
+    )
+      return res
+        .status(409)
+        .json({ error: "This proposal changed or ended. Reload the page." });
+    res.json({ requests: await store.cases.latest(now()) });
+  });
   router.get("/admin/profiles", admin, async (_req, res) =>
     res.json({ profiles: await store.profiles() }),
   );

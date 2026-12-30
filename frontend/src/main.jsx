@@ -9,6 +9,7 @@ import { App } from "./app/App.jsx";
 import { LoginGate } from "./components/LoginGate.jsx";
 import { WorkspaceProvider } from "./app/workspace-context.jsx";
 import { prepare } from "./shared/api.js";
+import "../styles/site.css";
 import "../styles/app.css";
 
 await prepare();

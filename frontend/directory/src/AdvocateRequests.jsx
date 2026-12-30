@@ -1,16 +1,18 @@
-/** Requests from clients. A client's name and phone arrive only once they choose. */
+/** Requests from clients. A client's name and phone arrive only once the client has paid. */
 import { useEffect, useState } from "react";
 import { advocate } from "./api.js";
 import { ErrorText } from "./ErrorText.jsx";
+import { ProposalDetails, ProposalForm, rupees } from "./Proposal.jsx";
 import { useAction } from "./use-action.js";
 
 const STATUS = {
-  accepted: "You accepted. The client now decides.",
+  accepted: "Proposal sent. The client now decides.",
   declined: "You declined.",
   expired: "Not answered within 24 hours.",
   withdrawn: "The client withdrew this request.",
   closed: "The client chose another advocate.",
-  chosen: "The client chose you. Please call them.",
+  chosen: "The client accepted your proposal.",
+  connected: "You are connected. Please call the client.",
 };
 const time = (at) =>
   new Date(at).toLocaleString("en-IN", {
@@ -21,6 +23,7 @@ const time = (at) =>
 export function AdvocateRequests() {
   const [requests, setRequests] = useState();
   const [failure, setFailure] = useState();
+  const [writing, setWriting] = useState();
   const { busy, error, run } = useAction();
   useEffect(() => {
     const load = () =>
@@ -31,18 +34,21 @@ export function AdvocateRequests() {
     addEventListener("focus", load);
     return () => removeEventListener("focus", load);
   }, []);
-  const answer = (request, accept) =>
-    run(async () => {
-      const result = await advocate.api(`/me/requests/${request.id}/answer`, {
-        body: { accept },
-      });
-      setRequests(result.requests);
+  const answer = async (request, proposal) => {
+    const result = await advocate.api(`/me/requests/${request.id}/answer`, {
+      body: { proposal },
     });
+    setRequests(result.requests);
+    setWriting(undefined);
+  };
   return (
     <section id="requests">
       <h1>Requests from clients</h1>
       <p className="note">
-        Answer within 24 hours. We do not send emails yet, so please check here.
+        Send a proposal or decline within 24 hours. You see who the client is
+        once they accept and pay. AdvDesk adds its charge for case preparation
+        to your fee and the client sees one price. We do not send emails yet, so
+        please check here.
       </p>
       <ErrorText error={error || failure} />
       {requests?.length === 0 && <p className="card">No requests yet.</p>}
@@ -63,26 +69,89 @@ export function AdvocateRequests() {
               </a>
             </p>
           )}
-          <div className="actions">
-            {request.status === "waiting" && (
+          {request.status === "chosen" &&
+            (request.conflict?.clearedAt ? (
+              <p>You see who the client is once they pay.</p>
+            ) : (
+              request.conflict && (
+                <Conflict
+                  conflict={request.conflict}
+                  busy={busy}
+                  confirm={run(async () =>
+                    setRequests(
+                      (
+                        await advocate.api(
+                          `/me/requests/${request.id}/no-conflict`,
+                          { method: "POST", body: {} },
+                        )
+                      ).requests,
+                    ),
+                  )}
+                />
+              )
+            ))}
+          {request.status === "connected" && (
+            <p>
+              {request.payment
+                ? `The client has paid. Your fee is ${rupees(request.payment.fee)}.${request.payment.test ? " This was a test: no money moved." : ""}`
+                : "The client has not paid your fee yet."}
+            </p>
+          )}
+          {request.proposal && writing !== request.id && (
+            <details>
+              <summary>Your proposal, {rupees(request.proposal.fee)}</summary>
+              <ProposalDetails proposal={request.proposal} />
+            </details>
+          )}
+          {!["waiting", "accepted", "chosen"].includes(
+            request.status,
+          ) ? null : writing === request.id ? (
+            <ProposalForm
+              proposal={request.proposal}
+              send={(proposal) => answer(request, proposal)}
+              cancel={() => setWriting(undefined)}
+            />
+          ) : (
+            <div className="actions">
+              {request.status !== "chosen" && (
+                <button
+                  className={request.proposal ? undefined : "primary"}
+                  disabled={busy}
+                  onClick={() => setWriting(request.id)}
+                >
+                  {request.proposal ? "Change proposal" : "Write a proposal"}
+                </button>
+              )}
               <button
-                className="primary"
                 disabled={busy}
-                onClick={answer(request, true)}
+                onClick={run(() => answer(request, null))}
               >
-                Accept
+                {request.proposal ? "I can no longer take it" : "Decline"}
               </button>
-            )}
-            {["waiting", "accepted"].includes(request.status) && (
-              <button disabled={busy} onClick={answer(request, false)}>
-                {request.status === "accepted"
-                  ? "I can no longer take it"
-                  : "Decline"}
-              </button>
-            )}
-          </div>
+            </div>
+          )}
         </article>
       ))}
     </section>
   );
 }
+
+/** Who the other side is, so that the advocate can step back before learning more. */
+const Conflict = ({ conflict, busy, confirm }) => (
+  <div className="charge">
+    <dl>
+      <dt>Other side</dt>
+      <dd>{conflict.otherSide}</dd>
+      <dt>Where the case stands</dt>
+      <dd>{conflict.stage}</dd>
+    </dl>
+    <p>
+      Do you act, or have you acted, for anyone on the other side? If so, choose
+      &ldquo;I can no longer take it&rdquo;. Please do not use or share these
+      names, also if you decline.
+    </p>
+    <button className="primary" disabled={busy} onClick={confirm}>
+      I do not act for the other side
+    </button>
+  </div>
+);

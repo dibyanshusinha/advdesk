@@ -1,8 +1,12 @@
-/** The frame around each site. It loads the choices every form needs, then its page. */
+/**
+ * The frame around each page. It loads the choices every form needs, then the page.
+ * `current` marks the place in the header all client and advocate pages share.
+ */
 import { useEffect, useState } from "react";
+import { SiteHeader } from "../../src/components/SiteHeader.jsx";
 import { api } from "./api.js";
 
-export function Shell({ title, wide, children }) {
+export function Shell({ current, title, wide, children }) {
   const [options, setOptions] = useState();
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState("");
@@ -15,12 +19,20 @@ export function Shell({ title, wide, children }) {
   }, []);
   return (
     <>
-      <header>
-        <div>
-          <strong>AdvDesk</strong>
-          <span>{title}</span>
-        </div>
-      </header>
+      {current ? (
+        <SiteHeader
+          home={import.meta.env.INTERVIEW_PAGE}
+          directory="./"
+          current={current}
+        />
+      ) : (
+        <header className="site-header">
+          <div>
+            <strong className="brand">AdvDesk</strong>
+            <span>{title}</span>
+          </div>
+        </header>
+      )}
       <main>
         <div className={wide ? undefined : "narrow"}>
           {error ? (

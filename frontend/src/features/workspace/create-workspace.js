@@ -24,9 +24,17 @@ export function createWorkspace() {
   } catch {
     /* Open even if cached JSON is damaged. */
   }
+  const restored = restoreSession(saved || {});
+  // The advocate pages link back to "#matter".
+  const toMatter = location.hash === "#matter";
+  if (toMatter) history.replaceState(null, "", location.pathname);
   let state = {
-    ...restoreSession(saved || {}),
-    page: saved?.turns?.length ? "conversation" : "welcome",
+    ...restored,
+    page: !saved?.turns?.length
+      ? "welcome"
+      : toMatter && restored.matter
+        ? "matter"
+        : "conversation",
     preferences: {
       voice: true,
       motion: matchMedia("(prefers-reduced-motion: reduce)").matches,

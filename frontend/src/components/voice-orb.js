@@ -24,8 +24,8 @@ export function draw(canvas, time) {
     mode === "processing" || mode === "listening" || mode === "speaking";
   const wave = Number(canvas.dataset.wave ?? 0.35);
   const colors = active
-    ? ["#ab9aff", "#5f81ff", "#ac57ff", "#e1b7ff"]
-    : ["#b9cbe8", "#7898c8", "#9992c5", "#d7e1f0"];
+    ? ["#8fb4ff", "#4f86ff", "#38c6e8", "#d3e2ff"]
+    : ["#b9cbe8", "#7898c8", "#7fb0d8", "#d7e1f0"];
   colors.forEach((color, j) => {
     const speed =
       mode === "paused"
@@ -58,9 +58,9 @@ export function draw(canvas, time) {
   });
   const glow = ctx.createLinearGradient(0, 0, w, 0);
   glow.addColorStop(0, "#ffffff00");
-  glow.addColorStop(0.3, active ? "#c8c0ff" : "#b9cbe8");
+  glow.addColorStop(0.3, active ? "#bcd0ff" : "#b9cbe8");
   glow.addColorStop(0.5, active ? "#ffffff" : "#e2eaf4");
-  glow.addColorStop(0.7, active ? "#756aff" : "#7898c8");
+  glow.addColorStop(0.7, active ? "#5b8cff" : "#7898c8");
   glow.addColorStop(1, "#ffffff00");
   ctx.fillStyle = glow;
   ctx.fillRect(9, h / 2 - 1, w - 18, 2);

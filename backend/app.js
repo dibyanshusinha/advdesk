@@ -8,13 +8,15 @@ import { serverConfig } from "./config/server.js";
 import { localAccess } from "./middleware/local-access.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { mountConversationRoutes } from "./routes/conversation.js";
+import { mountAdvocates } from "./routes/advocates.js";
 import { mountFrontend } from "./routes/frontend.js";
 
 export async function createApp() {
   const app = express();
   app.disable("x-powered-by");
-  const { port, forwardedHost } = serverConfig();
+  const { port, forwardedHost, directoryPort } = serverConfig();
   app.use(localAccess(port, forwardedHost));
+  mountAdvocates(app, directoryPort);
   app.use(express.json({ limit: "4mb" }));
   const closeConversation = mountConversationRoutes(app);
   try {

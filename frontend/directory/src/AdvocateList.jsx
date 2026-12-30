@@ -187,7 +187,7 @@ export function Results({
   const cards = (advocates) =>
     advocates.map((advocate) => (
       <AdvocateCard
-        key={`${advocate.council}:${advocate.enrolmentNumber}`}
+        key={advocate.id}
         advocate={advocate}
         practice={search.practice}
         open={() => openProfile(advocate)}
