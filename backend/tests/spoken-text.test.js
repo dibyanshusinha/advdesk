@@ -10,6 +10,8 @@ test("Hindi figures are written out as people say them", () => {
   assert.equal(hindiNumber(0), "शून्य");
   assert.equal(hindiNumber(99), "निन्यानवे");
   assert.equal(hindiNumber(279), "दो सौ उनासी");
+  assert.equal(hindiNumber(1984), "उन्नीस सौ चौरासी");
+  assert.equal(hindiNumber(2026), "दो हज़ार छब्बीस");
   assert.equal(hindiNumber(10000), "दस हज़ार");
   assert.equal(hindiNumber(250000), "दो लाख पचास हज़ार");
   assert.equal(

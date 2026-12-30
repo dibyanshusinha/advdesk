@@ -16,6 +16,11 @@ const digitByDigit = (digits) =>
 export function hindiNumber(value) {
   const words = [];
   let rest = value;
+  // Said in hundreds, like the year 1984.
+  if (value >= 1100 && value < 2000) {
+    words.push(hindiNumber(Math.floor(value / 100)), "सौ");
+    rest = value % 100;
+  }
   for (const [size, name] of UNITS)
     if (rest >= size) {
       words.push(hindiNumber(Math.floor(rest / size)), name);
