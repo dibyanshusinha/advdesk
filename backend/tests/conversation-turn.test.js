@@ -318,3 +318,14 @@ test("the prompt gives truthful words to use and things not to say", () => {
   assert.match(prompt, /Every sentence must be true/);
   assert.match(prompt, /Never supply a false or misleading account/);
 });
+
+test("the prompt recommends early private settlement and states its limits", () => {
+  const prompt = readFileSync(
+    new URL("../features/conversation/reply-prompt.md", import.meta.url),
+    "utf8",
+  );
+  assert.match(prompt, /make settlement your first recommendation/);
+  assert.match(prompt, /before any FIR, the two sides can settle privately/);
+  assert.match(prompt, /It binds the two people, not the police/);
+  assert.match(prompt, /must not promise to hide the weapon/);
+});
