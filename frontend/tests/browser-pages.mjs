@@ -219,6 +219,32 @@ try {
   for (const secret of [KEY, loginKey]) assert.ok(!readable.includes(secret));
   assert.ok(!(await page.content()).includes(KEY));
 
+  // The voice worker can fetch its models and start its engine here, despite the policy.
+  await context.route("https://huggingface.co/**", (route) =>
+    route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      body: route.request().url().endsWith(".json") ? "{}" : "not a model",
+    }),
+  );
+  const engineAnswer = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const worker = new Worker("voice/worker.js");
+        worker.onerror = () => resolve("worker blocked");
+        worker.onmessage = ({ data }) =>
+          data.type === "error" && resolve(data.message);
+        worker.postMessage({
+          type: "load",
+          bundle: {
+            url: "https://huggingface.co/test",
+            models: { text: "text.onnx" },
+            bytes: 11,
+          },
+        });
+      }),
+  );
+  assert.match(engineAnswer, /protobuf|load model/i);
+
   // Publishing again, here with Claude, keeps this device signed in.
   assert.equal(
     seal({

@@ -515,7 +515,7 @@ try {
   assert.equal(await spoken.evaluate(() => window.browserSpoke.length), 0);
   // Once AdvDesk's own voice is ready it reads replies, the browser only Hindi script.
   await spoken.waitForFunction(
-    () => localStorage.getItem("advdesk-own-voice") !== null,
+    () => localStorage.getItem("advdesk-own-voice-latin") !== null,
   );
   await spoken.evaluate(() => window.browserSpoke.splice(0));
   const state = spoken.locator("#voice-state");
@@ -529,6 +529,12 @@ try {
   assert.deepEqual(await spoken.evaluate(() => window.browserSpoke.splice(0)), [
     ["hi-IN", "मेरा phone चोरी हो गया"],
   ]);
+  // Hindi script has its own model: the browser read until that was ready.
+  await spoken.waitForFunction(
+    () => localStorage.getItem("advdesk-own-voice-hindi") !== null,
+  );
+  await play(1);
+  assert.equal(await spoken.evaluate(() => window.browserSpoke.length), 0);
   await languageContext.close();
   assert.deepEqual(errors, []);
   console.log(

@@ -89,6 +89,12 @@ async function load(value) {
     postMessage({ type: "progress", loaded, total: bundle.bytes });
   };
   meta = JSON.parse(new TextDecoder().decode(await file("bundle.json")));
+  // The Hindi models do not list their starting state, so this site does.
+  if (bundle.states) {
+    const response = await fetch(bundle.states);
+    if (!response.ok) throw new Error("The voice state file is missing");
+    Object.assign(meta, await response.json());
+  }
   // One at a time, to keep memory low.
   for (const [name, path] of Object.entries(bundle.models)) {
     const buffer = await file(path, onBytes);
@@ -170,7 +176,9 @@ function initialState(manifest) {
         ? new BigInt64Array(size)
         : dtype === "bool"
           ? new Uint8Array(size)
-          : new Float32Array(size);
+          : dtype === "float16"
+            ? new (self.Float16Array || Uint16Array)(size)
+            : new Float32Array(size);
     if (fill === "ones" && dtype !== "int64") data.fill(1);
     if (fill === "nan" && dtype === "float32") data.fill(NaN);
     state[input_name] = new ort.Tensor(dtype, data, shape);
@@ -189,6 +197,7 @@ const tokens = (text) => tokenizer.encodeIds(text);
 
 /** Sentences joined up to the size the model reads well in one go. */
 function passages(text) {
+  if (bundle.clauses) return clauses(text);
   let prompt = text.replace(/\s+/g, " ").trim();
   if (!prompt) return [];
   if (meta.remove_semicolons) prompt = prompt.replaceAll(";", ",");
@@ -196,6 +205,27 @@ function passages(text) {
   if (/[\p{L}\p{N}]$/u.test(prompt)) prompt += ".";
   if (meta.pad_with_spaces_for_short_inputs && prompt.split(" ").length < 5)
     prompt = `        ${prompt}`;
+  // A stop inside a number, such as 2.5, does not end a sentence.
+  return fit(prompt.split(/(?<=[.!?]["')\]]*)\s+(?=\S)/), true);
+}
+
+/** The Hindi model stumbles on punctuation: read each clause and pause between them. */
+const clauses = (text) =>
+  fit(
+    text
+      .split(/[।.,;:?!–—]+(?=\s|$)|\n+/u)
+      .map((clause) =>
+        clause
+          .replace(/["“”'()[\]।?!]/gu, " ")
+          .replace(/\s+/g, " ")
+          .trim(),
+      )
+      .filter(Boolean),
+    false,
+  );
+
+/** Pieces no longer than the model takes, joining short sentences when `join` is set. */
+function fit(pieces, join) {
   const limit = Number(meta.max_token_per_chunk || 50);
   const result = [];
   let current = "";
@@ -203,8 +233,8 @@ function passages(text) {
     if (current.trim()) result.push(current);
     current = "";
   };
-  // A stop inside a number, such as 2.5, does not end a sentence.
-  for (const sentence of prompt.split(/(?<=[.!?।]["')\]]*)\s+(?=\S)/)) {
+  for (const sentence of pieces) {
+    if (!join) flush();
     const joined = current ? `${current} ${sentence}` : sentence;
     if (tokens(joined).length <= limit) {
       current = joined;
@@ -228,6 +258,8 @@ async function speak(id, text) {
   const started = performance.now();
   let seconds = 0;
   const send = (data) => {
+    for (let i = 0; i < data.length; i++)
+      data[i] = Math.max(-0.98, Math.min(0.98, data[i] * bundle.gain));
     seconds += data.length / meta.sample_rate;
     postMessage({ type: "audio", id, data }, [data.buffer]);
   };
@@ -287,7 +319,8 @@ async function speakPassage(id, text, first, send) {
     meta.flow_lm_state_manifest,
   );
   const framesAfterEnd = Number(
-    meta.model_recommended_frames_after_eos ??
+    bundle.framesAfterEnd ??
+      meta.model_recommended_frames_after_eos ??
       (text.trim().split(/\s+/).length <= 4 ? 3 : 1),
   );
   const waiting = [];
@@ -310,7 +343,9 @@ async function speakPassage(id, text, first, send) {
       step === MAX_FRAMES - 1;
     const latent = noise(size, bundle.temperature);
     const { flow_dir } = await models.flow.run({
-      c: result.conditioning,
+      c: bundle.flatConditioning
+        ? floats(result.conditioning.data, [meta.conditioning_dim])
+        : result.conditioning,
       s: floats([0], [1, 1]),
       t: floats([1], [1, 1]),
       x: floats(latent, [1, size]),
