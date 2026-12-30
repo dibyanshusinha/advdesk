@@ -3,7 +3,7 @@ import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";
 
 export default [
-  { ignores: ["frontend/dist/**", "node_modules/**"] },
+  { ignores: ["frontend/dist/**", "frontend/dist-pages/**", "node_modules/**"] },
   {
     files: ["frontend/src/**/*.{js,jsx}"],
     languageOptions: {
@@ -26,6 +26,7 @@ export default [
     files: [
       "backend/**/*.{js,mjs}",
       "db/**/*.js",
+      "frontend/scripts/**/*.mjs",
       "frontend/tests/**/*.mjs",
       "*.js",
     ],

@@ -1,14 +1,56 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
+import { PROVIDERS } from "./src/browser/providers.js";
 
-export default defineConfig({
-  root: fileURLToPath(new URL("./", import.meta.url)),
-  envDir: fileURLToPath(new URL("../env/", import.meta.url)),
-  envPrefix: "VITE_",
-  plugins: [react()],
-  build: {
-    outDir: fileURLToPath(new URL("./dist/", import.meta.url)),
-    emptyOutDir: true,
+const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
+
+// The page may load only its own files and may talk only to the model providers, so
+// the API key and conversations cannot be sent anywhere else.
+const contentSecurityPolicy = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data: blob:",
+  "media-src blob:",
+  // Its own files include the encrypted API key, access.json.
+  `connect-src 'self' ${Object.values(PROVIDERS)
+    .map(({ origin }) => origin)
+    .join(" ")}`,
+  "base-uri 'none'",
+  "form-action 'none'",
+].join("; ");
+
+/** Browser-only build for GitHub Pages: no server, and no readable key built in. */
+const browserOnlyBuild = {
+  name: "advdesk-browser-only",
+  enforce: "pre",
+  resolveId(source) {
+    if (source.endsWith("/shared/api.js")) return path("./src/browser/api.js");
   },
+  transformIndexHtml: () => [
+    {
+      tag: "meta",
+      attrs: {
+        "http-equiv": "Content-Security-Policy",
+        content: contentSecurityPolicy,
+      },
+      injectTo: "head-prepend",
+    },
+  ],
+};
+
+export default defineConfig(({ mode }) => {
+  const pages = mode === "pages";
+  return {
+    root: path("./"),
+    base: pages ? "./" : "/",
+    envDir: pages ? false : path("../env/"),
+    envPrefix: "VITE_",
+    plugins: [...(pages ? [browserOnlyBuild] : []), react()],
+    build: {
+      outDir: path(pages ? "./dist-pages/" : "./dist/"),
+      emptyOutDir: true,
+    },
+  };
 });

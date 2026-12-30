@@ -4,7 +4,13 @@
 import { useState } from "react";
 import { useWorkspace } from "../app/workspace-context.jsx";
 import { Dialog } from "./Dialog.jsx";
+import { browserOnly } from "../shared/api.js";
 import { userText } from "../features/workspace/session.js";
+
+const place = browserOnly ? "browser" : "computer";
+const provider = browserOnly
+  ? "the AI model provider this page uses"
+  : "the configured AI model provider (Claude by default)";
 
 export function WorkspaceDialogs() {
   const { state: s, actions: a } = useWorkspace();
@@ -20,13 +26,12 @@ export function WorkspaceDialogs() {
         <h2 id="consent-title">Before you speak</h2>
         <p>
           Your browser’s speech service may send audio to its provider to turn
-          it into text. Conversation text is stored on this computer and sent to
-          the configured AI model provider (Claude by default) for replies.
-          Conversations are deleted after {s.retentionDays} days without a new
-          message, or when you start a new conversation. Browser copies remain
-          until you clear browser storage. Provider processing and retention
-          depend on the gateway and its upstream services. You can pause at any
-          time or type instead.
+          it into text. Conversation text is stored on this {place} and sent to{" "}
+          {provider} for replies. Conversations are deleted after{" "}
+          {s.retentionDays} days without a new message, or when you start a new
+          conversation. Browser copies remain until you clear browser storage.
+          Provider processing and retention depend on the gateway and its
+          upstream services. You can pause at any time or type instead.
         </p>
         <div className="actions">
           <button
@@ -99,7 +104,7 @@ export function WorkspaceDialogs() {
       >
         <h2 id="new-conversation-title">Start a new conversation?</h2>
         <p>
-          The current conversation will be deleted from this computer. Copy
+          The current conversation will be deleted from this {place}. Copy
           anything you want to keep first.
         </p>
         <div className="actions">

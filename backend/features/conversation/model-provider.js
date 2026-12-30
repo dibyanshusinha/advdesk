@@ -1,41 +1,44 @@
 /**
- * Text-only model adapters. Each returns { content, truncated } or throws an
+ * Model adapters for text and photos. Each returns { content, truncated } or throws an
  * error with a stable `code`; raw provider responses and credentials stay here.
  */
 import Anthropic from "@anthropic-ai/sdk";
-import {
-  chatModel,
-  claudeEffort,
-  completionUrl,
-  modelProvider,
-} from "./model-config.js";
+import { serverModel } from "./model-config.js";
 
 export const MAX_REPLY_TOKENS = 16000;
 const failure = (code, message, cause) =>
   Object.assign(new Error(message, { cause }), { code });
 
 /**
- * Ask the configured model for the next reply.
+ * Ask a model for the next reply: the server's configured one unless `config` is given.
  * `system` is the policy text; `messages` alternate user/assistant turns.
  */
 export async function requestCompletion(
   transport,
   { system, messages, signal },
+  config = serverModel(),
 ) {
-  const model = chatModel();
-  return modelProvider() === "anthropic"
-    ? requestClaude(transport, { model, system, messages, signal })
-    : requestOpenAICompatible(transport, { model, system, messages, signal });
+  const request = { ...config, system, messages, signal };
+  return config.provider === "anthropic"
+    ? requestClaude(transport, request)
+    : requestOpenAICompatible(transport, request);
 }
 
 // Models that accept server-side refusal fallbacks ("default" routes by category).
 const FALLBACK_MODELS =
   /^claude-(fable-5-[12]|mythos-5-[12]|opus-5(-5)?|sonnet-5-5)$/;
 
-async function requestClaude(transport, { model, system, messages, signal }) {
-  // The SDK reads ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or an `ant auth login` profile.
-  const client = new Anthropic({ fetch: transport, maxRetries: 2 });
-  const effort = claudeEffort(model);
+async function requestClaude(
+  transport,
+  { model, effort, apiKey, system, messages, signal },
+) {
+  // Without a key the SDK reads ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or an
+  // `ant auth login` profile. A given key is the person's own, used in their browser.
+  const client = new Anthropic({
+    fetch: transport,
+    maxRetries: 2,
+    ...(apiKey ? { apiKey, dangerouslyAllowBrowser: true } : {}),
+  });
   const fallbacks = FALLBACK_MODELS.test(model);
   let response;
   try {
@@ -47,7 +50,23 @@ async function requestClaude(transport, { model, system, messages, signal }) {
         system: [
           { type: "text", text: system, cache_control: { type: "ephemeral" } },
         ],
-        messages,
+        messages: messages.map(({ role, content }) => ({
+          role,
+          content: Array.isArray(content)
+            ? content.map((part) =>
+                part.type === "image"
+                  ? {
+                      type: "image",
+                      source: {
+                        type: "base64",
+                        media_type: part.mediaType,
+                        data: part.data,
+                      },
+                    }
+                  : part,
+              )
+            : content,
+        })),
         ...(effort ? { output_config: { effort } } : {}),
         // If a safety classifier declines, retry on a suitable model in the same call.
         ...(fallbacks
@@ -118,10 +137,8 @@ function classifyClaudeError(error) {
 
 async function requestOpenAICompatible(
   transport,
-  { model, system, messages, signal },
+  { model, url, apiKey: key, system, messages, signal },
 ) {
-  const key = process.env.ADVDESK_OPENAI_API_KEY?.trim();
-  const url = completionUrl();
   // `store` is OpenAI's own field; other providers (Gemini, for one) reject it.
   const openai = new URL(url).hostname === "api.openai.com";
   const response = await transport(url, {
@@ -133,14 +150,37 @@ async function requestOpenAICompatible(
     },
     body: JSON.stringify({
       model,
-      messages: [{ role: "system", content: system }, ...messages],
+      messages: [
+        { role: "system", content: system },
+        ...messages.map(({ role, content }) => ({
+          role,
+          content: Array.isArray(content)
+            ? content.map((part) =>
+                part.type === "image"
+                  ? {
+                      type: "image_url",
+                      image_url: {
+                        url: `data:${part.mediaType};base64,${part.data}`,
+                      },
+                    }
+                  : part,
+              )
+            : content,
+        })),
+      ],
       ...(openai ? { store: false } : {}),
       stream: false,
       max_tokens: MAX_REPLY_TOKENS,
     }),
   });
   if (!response.ok) {
-    let quota = false;
+    let quota = false,
+      badKey = false;
+    // Gemini reports a wrong key as 400 rather than 401.
+    if (response.status === 400)
+      badKey = /API_KEY_INVALID|API key not valid|valid API key/i.test(
+        await response.text().catch(() => ""),
+      );
     if (response.status === 429) {
       try {
         const detail = await response.json();
@@ -154,7 +194,7 @@ async function requestOpenAICompatible(
       }
     }
     const code =
-      response.status === 401 || response.status === 403
+      badKey || response.status === 401 || response.status === 403
         ? "MODEL_AUTH_ERROR"
         : response.status === 429
           ? quota

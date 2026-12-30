@@ -1,0 +1,31 @@
+{
+  "name": "AdvDesk",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:24-bookworm",
+  "forwardPorts": [3002],
+  // Forwarded ports are private by default: only the codespace owner, signed in
+  // to GitHub, can open them. AdvDesk has no login of its own, so keep it that way.
+  "portsAttributes": {
+    "3002": { "label": "AdvDesk", "onAutoForward": "notify" }
+  },
+  "postCreateCommand": "npm ci",
+  "postAttachCommand": "npm start",
+  // Fill in either the Claude key alone, or the four ADVDESK_ values for another provider.
+  "secrets": {
+    "ANTHROPIC_API_KEY": {
+      "description": "Claude API key. The only secret needed for the default Claude model.",
+      "documentationUrl": "https://platform.claude.com/settings/keys"
+    },
+    "ADVDESK_MODEL_PROVIDER": {
+      "description": "Only for another provider: openai-compatible"
+    },
+    "ADVDESK_OPENAI_BASE_URL": {
+      "description": "Only for another provider: its public address ending before /chat/completions. A gateway running on your own computer cannot be reached."
+    },
+    "ADVDESK_OPENAI_API_KEY": {
+      "description": "Only for another provider: its API key"
+    },
+    "ADVDESK_MODEL": {
+      "description": "Only for another provider: the model ID"
+    }
+  }
+}

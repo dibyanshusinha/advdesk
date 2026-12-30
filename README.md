@@ -17,6 +17,35 @@ npm run dev
 
 Open [AdvDesk](http://127.0.0.1:3002). `npm start` builds and serves the production app. Development provides Vite hot reload and watched Express on the same loopback origin. `npm run check:llm` sends one fictional message to confirm the model connection.
 
+### Always on, from GitHub Pages
+
+A browser-only build of the same chat is published to <https://dibyanshusinha.github.io/advdesk/> whenever `main` changes. It needs no server: it uses the same prompt and turn logic (`reply-prompt.md`, `turn.js`), calls the model straight from the browser and keeps conversations there. You log in with one login key, which decrypts the API key published with the page.
+
+One-time setup:
+
+1. Choose a login key. Any key works, but a long one is much safer: use one from your password manager, or run `npm run login-key`.
+2. In the repository's **Settings → Secrets and variables → Actions**, add two repository secrets: `ADVDESK_PAGES_LOGIN_KEY` (that key) and `ADVDESK_PAGES_API_KEY` (a Gemini API key made for this page only).
+3. In **Settings → Pages**, set **Source** to **GitHub Actions**.
+4. Merge to `main`, or run the **Publish to GitHub Pages** workflow.
+
+For another model, add the repository variables `ADVDESK_PAGES_MODEL` and, for Claude, `ADVDESK_PAGES_PROVIDER=claude`. After changing a secret or variable, run the workflow again.
+
+- **Public:** the page, its code, the prompt and the encrypted API key. Anyone can download that and guess login keys against it without limit, so the encryption is only as strong as the login key.
+- **Private:** the API key and login key. The API key is decrypted in memory and sent only to the model provider; the page's content security policy blocks every other site. "Stay signed in" stores a decryption key that scripts cannot read out.
+- **Not protected:** anyone who can use a signed-in browser can chat and could extract the API key. Conversations are stored unencrypted in the browser, and logging out does not delete them; starting a new conversation does.
+- **If the login key leaks or a signed-in device is lost:** replace the API key as well as the login key, because old encrypted copies may have been saved. Set a spend cap on the Gemini project to limit the damage.
+
+`npm run build:pages` builds the page into `frontend/dist-pages/`; `npm run seal:pages` adds the encrypted key from environment variables with the same names.
+
+### In a private GitHub codespace
+
+GitHub Codespaces can run the whole app behind your GitHub sign-in.
+
+1. Open [Create codespace](https://codespaces.new/dibyanshusinha/advdesk), pick the branch, and fill in `ANTHROPIC_API_KEY` under the recommended secrets. For another provider, fill in the four `ADVDESK_` values instead. Never put a key in the repository.
+2. Wait for the terminal to print `AdvDesk: https://…-3002.app.github.dev`, then open that address.
+
+Keep port 3002 **private** in the Ports tab: AdvDesk has no login of its own, so a public port would let anyone who has the address use it and spend your model credits. The address works only while the codespace runs; it stops when idle, and opening it again from [your codespaces](https://github.com/codespaces) restarts the app. Conversations stay in the codespace until they expire or you delete it.
+
 Type or speak, edit a statement, retry a failed reply, or resume the active chat after reload. A reply that was still being prepared when you reloaded is collected automatically. Each message uses one model call with the recent conversation; very long conversations stay stored in full, and only the most recent part (`ADVDESK_MODEL_CONTEXT_CHARS`) is sent to the model. Change assistant behaviour in [`reply-prompt.md`](backend/features/conversation/reply-prompt.md).
 
 ## Code map
@@ -26,6 +55,7 @@ Follow the [guided reading order](docs/architecture/repository.md#reading-the-co
 - `frontend/src/pages/`: home and conversation screens.
 - `frontend/src/features/workspace/`: browser state, requests, edits and recovery.
 - `frontend/src/features/voice/`: browser speech recognition and playback.
+- `frontend/src/browser/`: stand-in for the server in the GitHub Pages build.
 - `backend/features/conversation/`: session API, conversation turn, prompt and model adapters.
 - `db/intake-sessions.js`: conversation persistence and transcript history.
 - `backend/tests/`, `db/tests/`, `frontend/tests/`: isolated regressions.
@@ -40,6 +70,7 @@ npm run lint      # ESLint for all code plus a Prettier check
 npm test
 npm run test:e2e
 npm run test:e2e:dev
+npm run test:e2e:pages # The GitHub Pages build, with mocked model replies
 npm run check:llm # Optional live model call with fictional text
 ```
 
@@ -47,7 +78,7 @@ API tests need local sockets. Browser checks use Chrome on port 3019, mocked rep
 
 ## Stored data
 
-The app remains local-only and single-user. Working text and history survive server restarts in `db/data/intake.sqlite`. A conversation is deleted 30 days after its last message by default (configurable 1–90 days), or immediately when you start a new conversation. The active browser chat is retained in session storage. Browser speech services and the model provider may process conversation/audio remotely according to their own settings.
+The app remains single-user: it listens on loopback only, reached from this computer or through your own private codespace port. Working text and history survive server restarts in `db/data/intake.sqlite`. A conversation is deleted 30 days after its last message by default (configurable 1–90 days), or immediately when you start a new conversation. The active browser chat is retained in session storage. Browser speech services and the model provider may process conversation/audio remotely according to their own settings.
 
 The server only accepts assistant replies it generated itself (or, when continuing an expired conversation in a fresh session, replies imported from the browser copy, which are recorded as imported). Transcript history keeps the original text and every version before an edit or deletion.
 

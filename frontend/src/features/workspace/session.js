@@ -1,7 +1,16 @@
-/** Browser recovery stores only conversation text and request/revision metadata. */
+/** Browser recovery stores conversation text, photo IDs and request/revision metadata. */
 export const intro = "Hi, I'm here to help. What happened?";
 export const userText = (turns) =>
   turns.filter((turn) => turn.role === "user").map((turn) => turn.content);
+/** A turn's role, text and any photo IDs, without other fields. */
+export const keepTurn = ({ role, content, attachments }) =>
+  Array.isArray(attachments) && attachments.length
+    ? {
+        role,
+        content,
+        attachments: attachments.filter((id) => typeof id === "string"),
+      }
+    : { role, content };
 export function restoreSession(saved = {}) {
   const turns = (Array.isArray(saved.turns) ? saved.turns : [])
     .filter(
@@ -9,7 +18,7 @@ export function restoreSession(saved = {}) {
         ["user", "assistant"].includes(turn?.role) &&
         typeof turn.content === "string",
     )
-    .map(({ role, content }) => ({ role, content }));
+    .map(keepTurn);
   return {
     turns,
     statements: userText(turns),
@@ -17,6 +26,8 @@ export function restoreSession(saved = {}) {
     sessionId: saved.sessionId || null,
     serverRevision: saved.serverRevision || 0,
     pendingRequest: saved.pendingRequest || null,
+    // Photos picked for the next message: { id, name }.
+    attachments: Array.isArray(saved.attachments) ? saved.attachments : [],
   };
 }
 export function snapshot(state) {
@@ -27,6 +38,7 @@ export function snapshot(state) {
       "sessionId",
       "serverRevision",
       "pendingRequest",
+      "attachments",
     ].map((key) => [key, state[key]]),
   );
 }

@@ -1798,3 +1798,145 @@ body.reduce-motion * {
 .app:has(#conversation:not([hidden])) {
   padding-bottom: calc(20px + env(safe-area-inset-bottom));
 }
+
+.turn-photos,
+.pending-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.turn-photos {
+  grid-column: 1;
+  margin-bottom: 6px;
+}
+
+.turn-photos img,
+.pending-photos img {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #151044;
+}
+
+.pending-photos {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+}
+
+.pending-photos li {
+  position: relative;
+}
+
+.pending-photos button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 22px;
+  min-width: 0;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  line-height: 1;
+  border: 0;
+  border-radius: 50%;
+  background: #202036;
+  color: white;
+  cursor: pointer;
+}
+
+/* Keep the chat and message box on screen: the transcript scrolls, not the page. */
+.app:has(#conversation:not([hidden])) {
+  height: 100dvh;
+  min-height: 0;
+}
+
+/* The body has a 24px margin around the app at this width. */
+@media (min-width: 600px) {
+  .app:has(#conversation:not([hidden])) {
+    height: calc(100dvh - 48px);
+  }
+}
+
+.conversation .chat {
+  min-height: 0;
+}
+
+@media (max-width: 599px), (max-height: 760px) {
+  .app:has(#conversation:not([hidden])) {
+    padding: 8px 12px calc(12px + env(safe-area-inset-bottom));
+    padding-top: calc(8px + env(safe-area-inset-top));
+  }
+
+  .app:has(#conversation:not([hidden])) .toolbar {
+    padding: 4px 8px;
+  }
+
+  .conversation .voice-heading {
+    display: none;
+  }
+
+  .conversation .main-orb {
+    width: 76px;
+    margin: 6px auto 8px;
+  }
+
+  .conversation .state {
+    margin-bottom: 4px;
+  }
+
+  .conversation .chat {
+    padding: 10px 12px;
+  }
+
+  .conversation .composer-area {
+    padding: 10px 4px 0;
+  }
+}
+
+/* iPhones zoom the page when a focused field's text is smaller than 16px. */
+@media (pointer: coarse) {
+  .conversation .composer input,
+  dialog textarea {
+    font-size: 16px;
+  }
+}
+
+.login {
+  display: grid;
+  gap: 12px;
+  padding: 52px 8px 0;
+}
+
+.login label {
+  font-size: 13px;
+  color: #adb6c5;
+}
+
+#login-key {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid #ffffff1f;
+  border-radius: 12px;
+  background: #1b2230;
+  color: #f2f3f5;
+  font-size: 16px;
+}
+
+.login .login-remember {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.login-remember input {
+  width: 20px;
+  height: 20px;
+}

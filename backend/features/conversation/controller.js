@@ -1,5 +1,5 @@
 /**
- * Conversation-only HTTP API: create, resume and delete a session, and send a chat turn.
+ * Conversation HTTP API: create, resume and delete a session, share photos, and send a chat turn.
  * Persist accepted text before inference so retries and server restarts do not
  * lose it. Revision checks prevent stale tabs from overwriting newer messages,
  * and assistant turns are accepted only if this server generated them.
@@ -7,11 +7,14 @@
 import { Router } from "express";
 import { randomUUID, createHash } from "node:crypto";
 import { createSessionStore } from "../../../db/intake-sessions.js";
+import { z } from "zod";
 import {
   converse,
   conversationInput,
   CONVERSATION_VERSION,
+  MAX_FILES_PER_SESSION,
 } from "./conversation.js";
+import { visionEnabled } from "./model-config.js";
 import { conversationFailure } from "./errors.js";
 
 const DAY = 86400000;
@@ -21,6 +24,29 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 const httpError = (status, message, extra = {}) =>
   Object.assign(new Error(message), { status, ...extra });
+// The browser resizes photos first; this bound keeps one upload inside the JSON limit.
+export const MAX_FILE_BYTES = 2.5 * 1024 * 1024;
+const IMAGE_SIGNATURES = {
+  "image/jpeg": (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  "image/png": (b) =>
+    b.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")),
+  "image/webp": (b) =>
+    b.subarray(0, 4).toString("latin1") === "RIFF" &&
+    b.subarray(8, 12).toString("latin1") === "WEBP",
+  "image/gif": (b) => b.subarray(0, 4).toString("latin1") === "GIF8",
+};
+const fileInput = z
+  .object({
+    mediaType: z.enum(Object.keys(IMAGE_SIGNATURES)),
+    kind: z.enum(["photo", "video-frame"]),
+    name: z.string().max(200).default(""),
+    data: z
+      .string()
+      .min(1)
+      .max(Math.ceil(MAX_FILE_BYTES / 3) * 4)
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  })
+  .strict();
 
 export function retentionDays() {
   const days = Number(process.env.ADVDESK_INTAKE_RETENTION_DAYS || 30);
@@ -78,7 +104,55 @@ export function createConversationController(app) {
       ];
   }
 
-  router.get("/settings", (_req, res) => res.json({ retentionDays: days }));
+  router.get("/settings", (_req, res) =>
+    res.json({ retentionDays: days, attachments: visionEnabled() }),
+  );
+
+  // Share a photo (or a still frame from a video) for the next message to reference.
+  router.post("/session/:id/files", (req, res) => {
+    try {
+      if (!visionEnabled())
+        throw httpError(403, "Photo sharing is turned off for this model.");
+      const value = session(req.params.id);
+      const parsed = fileInput.safeParse(req.body);
+      if (!parsed.success)
+        throw httpError(400, "That file could not be read as a photo.");
+      const { mediaType, kind, name, data } = parsed.data;
+      const buffer = Buffer.from(data, "base64");
+      if (
+        buffer.length > MAX_FILE_BYTES ||
+        !IMAGE_SIGNATURES[mediaType](buffer)
+      )
+        throw httpError(400, "That file could not be read as a photo.");
+      if (store.countFiles(value.id) >= MAX_FILES_PER_SESSION)
+        throw httpError(
+          413,
+          "This conversation already holds as many photos as it can.",
+        );
+      const id = randomUUID();
+      store.addFile({ id, sessionId: value.id, mediaType, kind, name, buffer });
+      res.json({ fileId: id });
+    } catch (error) {
+      res.status(error.status || 500).json({ error: error.message });
+    }
+  });
+
+  router.get("/session/:id/files/:fileId", (req, res) => {
+    try {
+      const value = session(req.params.id);
+      const file = uuid.test(req.params.fileId)
+        ? store.getFile(value.id, req.params.fileId)
+        : undefined;
+      if (!file) return res.status(404).json({ error: "Not found." });
+      res
+        .type(file.mediaType)
+        .set("Cache-Control", "private, max-age=3600")
+        .set("X-Content-Type-Options", "nosniff")
+        .send(file.buffer);
+    } catch (error) {
+      res.status(error.status || 500).json({ error: error.message });
+    }
+  });
 
   router.post("/session", (_req, res) => {
     const value = {
@@ -157,6 +231,14 @@ export function createConversationController(app) {
         );
       const input = parsed.data;
       const value = session(input.sessionId);
+      // Photos on the new message must have been shared with this conversation.
+      const latest = input.turns.at(-1);
+      if (latest.attachments?.some((id) => !store.getFile(value.id, id)))
+        throw httpError(
+          400,
+          "A photo on this message is no longer available. Attach it again.",
+          { code: "UNKNOWN_ATTACHMENT" },
+        );
       const fingerprint = sha256(JSON.stringify(input.turns));
       const recorded = value.requestLedger?.[input.requestId];
       if (
@@ -254,7 +336,9 @@ export function createConversationController(app) {
       value.running = running;
       running.promise = (async () => {
         try {
-          const result = await app.locals.converse(input, transport);
+          const result = await app.locals.converse(input, transport, (id) =>
+            store.getFile(value.id, id),
+          );
           if (cancellation.signal.aborted)
             throw Object.assign(new Error("Reply cancelled"), {
               name: "AbortError",

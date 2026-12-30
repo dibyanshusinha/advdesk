@@ -1,0 +1,69 @@
+name: Publish to GitHub Pages
+
+# Publishes the browser-only build. The API key is added encrypted, and only the login
+# key opens it. Both are repository secrets, used in the "seal" job alone, which runs no
+# installed packages.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      # Checks login and that nothing is sent anywhere but the provider.
+      - run: npm run test:e2e:pages
+      - run: npm run build:pages
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pages
+          path: frontend/dist-pages
+          retention-days: 1
+  seal:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: pages
+          path: frontend/dist-pages
+      - run: node frontend/scripts/seal-key.mjs
+        env:
+          ADVDESK_PAGES_API_KEY: ${{ secrets.ADVDESK_PAGES_API_KEY }}
+          ADVDESK_PAGES_LOGIN_KEY: ${{ secrets.ADVDESK_PAGES_LOGIN_KEY }}
+          ADVDESK_PAGES_PROVIDER: ${{ vars.ADVDESK_PAGES_PROVIDER }}
+          ADVDESK_PAGES_MODEL: ${{ vars.ADVDESK_PAGES_MODEL }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist-pages
+  deploy:
+    needs: seal
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -28,10 +28,29 @@ export function chatModel() {
   throw configError("ADVDESK_MODEL is not configured");
 }
 
-/** Reasoning effort for Claude models that support it (low, medium, high, xhigh, max). */
+/**
+ * The model the server is configured to use, as model-provider.js expects it:
+ * { provider, model, effort } for Claude, or { provider, model, url, apiKey }.
+ */
+export function serverModel() {
+  const provider = modelProvider();
+  const model = chatModel();
+  return provider === "anthropic"
+    ? {
+        provider,
+        model,
+        effort: process.env.ADVDESK_MODEL_EFFORT?.trim() || claudeEffort(model),
+      }
+    : {
+        provider,
+        model,
+        url: completionUrl(),
+        apiKey: process.env.ADVDESK_OPENAI_API_KEY?.trim(),
+      };
+}
+
+/** Default reasoning effort for Claude models that support it (low, medium, high, xhigh, max). */
 export function claudeEffort(model) {
-  const configured = process.env.ADVDESK_MODEL_EFFORT?.trim();
-  if (configured) return configured;
   // Current Claude models accept effort; "medium" suits conversational replies.
   return /^claude-(opus-5|sonnet-5|haiku-5|fable|mythos)/.test(model)
     ? "medium"
@@ -59,4 +78,10 @@ export function completionUrl() {
   )
     throw configError("Invalid ADVDESK_OPENAI_BASE_URL");
   return `${base.href.replace(/\/+$/, "")}/chat/completions`;
+}
+
+/** Whether the model is sent shared photos (ADVDESK_MODEL_VISION=false turns this off). */
+export function visionEnabled() {
+  const value = process.env.ADVDESK_MODEL_VISION?.trim().toLowerCase();
+  return !["false", "0", "no", "off"].includes(value || "");
 }

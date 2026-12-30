@@ -5,9 +5,10 @@
 AdvDesk is a local, single-user voice and text legal-support chat built with Node.js and Express. Replies come from Claude through the Anthropic SDK by default, or from any OpenAI-compatible endpoint. The React frontend is bundled with Vite into `frontend/dist/` and served by Express.
 
 - `backend/server.js`: server startup; `backend/app.js` composes middleware and routes.
-- `backend/features/conversation/`: session API (`controller.js`), conversation turn and limits (`conversation.js`), reply policy (`reply-prompt.md`), model settings and adapters (`model-config.js`, `model-provider.js`).
+- `backend/features/conversation/`: session API (`controller.js`), conversation turn and limits (`turn.js`, shared with the browser-only build, and its server wrapper `conversation.js`), reply policy (`reply-prompt.md`), model settings and adapters (`model-config.js`, `model-provider.js`).
 - `backend/tests/`: regression tests and fixtures.
-- `db/intake-sessions.js`: SQLite session persistence; `db/data/` holds private runtime data.
+- `db/intake-sessions.js`: SQLite session persistence, including photos shared in a conversation (deleted with it); `db/data/` holds private runtime data.
+- `frontend/src/browser/`: replaces the server API in the public GitHub Pages build (`npm run build:pages`). It is public: secrets may reach it only through `frontend/scripts/seal-key.mjs`, which encrypts the API key with the login key. Keep `turn.js`, `model-provider.js`, `model-config.js` and `errors.js` loadable in a browser.
 - `backend/scripts/`: build-time syntax check, development launcher and the optional live model check.
 - `frontend/tests/`: browser checks; `db/tests/`: database regression tests.
 - `docs/architecture/`: implementation specifications.
@@ -41,4 +42,4 @@ No formal commit convention is established. Use concise, imperative subjects des
 
 ## Security & Configuration
 
-Copy `env/.env.example` to `env/.env`; keep API keys on the backend. Never commit secrets, uploaded evidence, or runtime databases, and never publicly serve `db/`. Preserve the loopback host/origin checks and the rule that the server only accepts assistant replies it generated.
+Copy `env/.env.example` to `env/.env`; keep API keys on the backend. Never commit secrets, uploaded evidence, or runtime databases, and never publicly serve `db/`. Preserve the loopback host/origin checks (in a codespace they also admit its own forwarded address, whose port must stay private) and the rule that the server only accepts assistant replies it generated.

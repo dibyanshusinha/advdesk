@@ -13,7 +13,8 @@ import { mountFrontend } from "./routes/frontend.js";
 export async function createApp() {
   const app = express();
   app.disable("x-powered-by");
-  app.use(localAccess(serverConfig().port));
+  const { port, forwardedHost } = serverConfig();
+  app.use(localAccess(port, forwardedHost));
   app.use(express.json({ limit: "4mb" }));
   const closeConversation = mountConversationRoutes(app);
   try {
