@@ -236,6 +236,15 @@ try {
   );
   assert.equal(requests[4].body.system[0].text, policy);
 
+  // The matter brief is written in the page, from the transcript and its photo.
+  await page.locator("#open-matter").click();
+  await page.locator("#matter-text").waitFor();
+  const brief = requests[5].body;
+  assert.match(brief.system[0].text, /prepare a matter brief/);
+  assert.match(JSON.stringify(brief.messages), /CLIENT: In Ranchi\./);
+  assert.ok(brief.messages[0].content.some((part) => part.type === "image"));
+  await page.locator("#back").click();
+
   // A new conversation deletes the last one, and logging out forgets the device.
   await page.locator("#back").click();
   await page.locator("#new-matter").click();
@@ -269,7 +278,7 @@ try {
   await page.locator("#login").waitFor();
   assert.deepEqual(problems, []);
   console.log(
-    "GitHub Pages browser checks passed: login, encrypted key, shared prompt, photos, reload, rejected key, blocked requests, Claude, log out, replaced login key and phone layout.",
+    "GitHub Pages browser checks passed: login, encrypted key, shared prompt, photos, reload, rejected key, blocked requests, Claude, matter brief, log out, replaced login key and phone layout.",
   );
 } finally {
   await browser.close();

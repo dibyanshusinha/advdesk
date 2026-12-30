@@ -7,9 +7,15 @@ export function Toolbar() {
       <button
         className="round"
         id="back"
-        onClick={() => a.navigate("welcome")}
+        onClick={() =>
+          a.navigate(s.page === "matter" ? "conversation" : "welcome")
+        }
         hidden={s.page === "welcome"}
-        aria-label="Pause and return Home"
+        aria-label={
+          s.page === "matter"
+            ? "Back to the conversation"
+            : "Pause and return Home"
+        }
       >
         ←
       </button>

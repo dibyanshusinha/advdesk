@@ -46,7 +46,11 @@ GitHub Codespaces can run the whole app behind your GitHub sign-in.
 
 Keep port 3002 **private** in the Ports tab: AdvDesk has no login of its own, so a public port would let anyone who has the address use it and spend your model credits. The address works only while the codespace runs; it stops when idle, and opening it again from [your codespaces](https://github.com/codespaces) restarts the app. Conversations stay in the codespace until they expire or you delete it.
 
-Type or speak, edit a statement, retry a failed reply, or resume the active chat after reload. A reply that was still being prepared when you reloaded is collected automatically. Each message uses one model call with the recent conversation; very long conversations stay stored in full, and only the most recent part (`ADVDESK_MODEL_CONTEXT_CHARS`) is sent to the model. Change assistant behaviour in [`reply-prompt.md`](backend/features/conversation/reply-prompt.md).
+Type or speak, edit a statement, retry a failed reply, or resume the active chat after reload. A reply that was still being prepared when you reloaded is collected automatically. Each message uses one model call with the recent conversation, or a second one when the first draft breaks an interview rule (see `reply-review.js`). The model writes short private case notes before each reply, which are removed and not stored; very long conversations stay stored in full, and only the most recent part (`ADVDESK_MODEL_CONTEXT_CHARS`) is sent to the model. Change assistant behaviour in [`reply-prompt.md`](backend/features/conversation/reply-prompt.md).
+
+### Matter for your advocate
+
+**Prepare matter for your advocate**, under the message box, writes the whole conversation up as a brief: summary, what is urgent, people, events, evidence, points for the advocate and what is still to confirm. Check and correct it, then share it, copy it, or save it as a PDF with the shared photos. It includes facts that hurt your case as well as those that help, so send it only to your advocate. The brief stays in the browser tab and is removed when you start a new conversation. Its rules are in [`matter-prompt.md`](backend/features/conversation/matter-prompt.md).
 
 ## Advocate directory
 
@@ -56,11 +60,11 @@ A separate site where advocates sign up, you verify them, and clients find verif
 
 Follow the [guided reading order](docs/architecture/repository.md#reading-the-code). Modules have purpose comments and inline explanations at recovery and persistence boundaries.
 
-- `frontend/src/pages/`: home and conversation screens.
+- `frontend/src/pages/`: home, conversation and matter screens.
 - `frontend/src/features/workspace/`: browser state, requests, edits and recovery.
 - `frontend/src/features/voice/`: browser speech recognition and playback.
 - `frontend/src/browser/`: stand-in for the server in the GitHub Pages build.
-- `backend/features/conversation/`: session API, conversation turn, prompt and model adapters.
+- `backend/features/conversation/`: session API, conversation turn, matter brief, prompt and model adapters.
 - `db/intake-sessions.js`: conversation persistence and transcript history.
 - `backend/tests/`, `db/tests/`, `frontend/tests/`: isolated regressions.
 - `env/`: configuration templates and ignored local settings.
@@ -77,6 +81,7 @@ npm run test:e2e:dev
 npm run test:e2e:directory # Advocate signup, review and search
 npm run test:e2e:pages # The GitHub Pages build, with mocked model replies
 npm run check:llm # Optional live model call with fictional text
+npm run check:llm -- --replay # Print replies to a fictional interview, turn by turn
 ```
 
 API tests need local sockets. Browser checks use Chrome on port 3019, mocked replies and an in-memory database. They do not assess live legal/conversational quality. GitHub Actions runs build, lint and unit/API tests on every push and pull request.

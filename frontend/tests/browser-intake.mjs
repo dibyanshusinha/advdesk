@@ -21,6 +21,9 @@ app.locals.converse = async () => {
   }
   return { reply: "Keep the payment record. What delivery date was agreed?" };
 };
+app.locals.prepareMatter = async ({ turns }) => ({
+  matter: `MATTER\nUnpaid delivery\n\nCLIENT\nName: To be filled in\n\nWHAT HAPPENED\n- ${turns.length} messages`,
+});
 const server = await new Promise((resolve) => {
   const value = app.listen(3019, "127.0.0.1", () => resolve(value));
 });
@@ -219,6 +222,50 @@ try {
     path: join(tmpdir(), "advdesk-conversation-only-mobile.png"),
     fullPage: true,
   });
+  // The matter brief can be corrected, survives a reload, prints alone and says when
+  // the conversation has moved on.
+  const brief = page.locator("#matter-text");
+  await page.locator("#open-matter").click();
+  await brief.waitFor();
+  await brief.fill(
+    (await brief.inputValue()).replace("To be filled in", "Asha Kumari"),
+  );
+  await page.screenshot({
+    path: join(tmpdir(), "advdesk-matter-mobile.png"),
+    fullPage: true,
+  });
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+  await page.emulateMedia({ media: "print" });
+  assert.match(
+    await page.locator(".matter-print").innerText(),
+    /CONFIDENTIAL[\s\S]*Asha Kumari/,
+  );
+  assert.equal(await page.locator(".matter-screen").isVisible(), false);
+  assert.equal(await page.locator(".toolbar").isVisible(), false);
+  await page.pdf({ path: join(tmpdir(), "advdesk-matter.pdf") });
+  await page.emulateMedia({ media: "screen" });
+  await page.reload();
+  await page.locator("#open-matter").click();
+  assert.match(await brief.inputValue(), /Asha Kumari/);
+  await page.locator("#back").click();
+  assert.equal((await send("They called me again.")).status(), 200);
+  await page.locator("#open-matter").click();
+  await page
+    .locator("#matter-status")
+    .filter({ hasText: "said more" })
+    .waitFor();
+  await page.locator("#matter-rewrite").click();
+  await page
+    .locator("#matter-status")
+    .filter({ hasText: "Check every" })
+    .waitFor();
+  assert.doesNotMatch(await brief.inputValue(), /Asha Kumari/);
+  await page.locator("#matter-back").click();
   // Starting a new conversation asks first, then deletes the old one on the server.
   const previousId = await page.evaluate(
     () => JSON.parse(sessionStorage.getItem("advdesk-conversation")).sessionId,
@@ -242,6 +289,8 @@ try {
   await page.locator("#new-conversation-confirm").click();
   assert.equal((await deleted).status(), 204);
   assert.equal(await page.locator(".turn.user").count(), 0);
+  assert.equal(await page.locator("#open-matter").isVisible(), false);
+  assert.equal(await brief.count(), 0);
   assert.equal(
     (
       await context.request.get(
@@ -347,7 +396,7 @@ try {
   await voiceContext.close();
   assert.deepEqual(errors, []);
   console.log(
-    "Conversation browser checks passed: typed multi-turn chat, no upload/review UI, corrections, reload, retry, revision conflicts, resume, mobile layout and voice lifecycle.",
+    "Conversation browser checks passed: typed multi-turn chat, no upload/review UI, corrections, reload, retry, revision conflicts, resume, matter brief, mobile layout and voice lifecycle.",
   );
 } finally {
   await browser?.close();

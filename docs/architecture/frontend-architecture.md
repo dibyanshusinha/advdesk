@@ -1,8 +1,8 @@
 # Conversation frontend
 
-The React app has two screens: home and conversation. Shared components provide the toolbar, transcript, voice orb and dialogs for voice consent, corrections and revision conflicts.
+The React app has three screens: home, conversation and the matter brief. Shared components provide the toolbar, transcript, voice orb and dialogs for voice consent, corrections and revision conflicts.
 
-`create-workspace.js` owns state/actions; `workspace-context.jsx` subscribes React to its immutable snapshots. `session.js` stores only the active chat and request/revision metadata in browser session storage. Preferences remain in local storage. No upload, review, conclusion, library or export actions are present.
+`create-workspace.js` owns state/actions; `workspace-context.jsx` subscribes React to its immutable snapshots. `session.js` stores only the active chat and request/revision metadata in browser session storage. Preferences remain in local storage. The matter brief, with the person's corrections, is kept in the same snapshot and marked stale when their account changes; it can be shared, copied or printed to PDF.
 
 Typing and final speech enter the same `add()`/`respond()` flow. Interim speech remains provisional. Speech recognition rejects duplicate/late events; cancellation and local edit versions prevent obsolete responses from replacing current text. Reload recovers the active conversation, and server revision conflicts require a deliberate choice between saved and local text.
 

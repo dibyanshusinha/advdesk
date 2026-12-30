@@ -1,6 +1,6 @@
 # Conversation application architecture
 
-AdvDesk currently provides typed and voice conversations only. Historical intake, evidence, review and saved-matter features have been removed from the running app.
+AdvDesk currently provides typed and voice conversations only. It can write the conversation up as a matter brief for an advocate. Historical intake, evidence, review and saved-matter features have been removed from the running app.
 
 ## Reading the code
 
@@ -11,7 +11,7 @@ Follow one typed message in this order:
 3. The workspace's `respond()` creates/resumes a server session and sends chat history through `shared/api.js`. It retains the request ID for safe retry.
 4. `backend/server.js` starts Express. `backend/app.js` installs access checks, JSON parsing, conversation routes, frontend serving and error handling.
 5. `backend/features/conversation/controller.js` checks request revisions, rejects assistant replies it did not generate, persists accepted text and calls `converse()`.
-6. `conversation.js` picks the most recent turns that fit the context budget and sends them with `reply-prompt.md` through `model-provider.js`: Claude via the Anthropic SDK by default, or an OpenAI-compatible endpoint. It makes one plain-text model call; there is no extraction or planning call.
+6. `conversation.js` picks the most recent turns that fit the context budget and sends them with `reply-prompt.md` through `model-provider.js`: Claude via the Anthropic SDK by default, or an OpenAI-compatible endpoint. The model writes private case notes and then the reply; `reply-review.js` removes the notes and checks the reply (stock opening, more than one question, markdown, length). A draft that fails is sent back once. Notes are neither stored nor returned.
 7. The controller persists the reply and returns it. The browser displays it, optionally speaks it, and stays in the conversation screen.
 
 ## Ownership
@@ -19,6 +19,8 @@ Follow one typed message in this order:
 | File/area | Responsibility |
 | --- | --- |
 | `reply-prompt.md` | How the assistant talks and helps. |
+| `reply-review.js` | Separates case notes from the reply and checks the draft. |
+| `matter-prompt.md`, `matter.js` | The matter brief for an advocate, written on request from the whole conversation. Returned by `POST /session/:id/matter` and not stored on the server. |
 | `conversation.js` | Input bounds and one model response. |
 | `controller.js` | HTTP sessions, revisions, retries, superseding, deletion and persistence. |
 | `model-config.js`, `model-provider.js` | Backend-only provider, model and credentials; Claude and OpenAI-compatible adapters; failure classification. |

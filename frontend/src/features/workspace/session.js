@@ -26,6 +26,8 @@ export function restoreSession(saved = {}) {
     sessionId: saved.sessionId || null,
     serverRevision: saved.serverRevision || 0,
     pendingRequest: saved.pendingRequest || null,
+    // The brief for an advocate: { text, created, stale }.
+    matter: typeof saved.matter?.text === "string" ? saved.matter : null,
     // Photos picked for the next message: { id, name }.
     attachments: Array.isArray(saved.attachments) ? saved.attachments : [],
   };
@@ -39,6 +41,7 @@ export function snapshot(state) {
       "serverRevision",
       "pendingRequest",
       "attachments",
+      "matter",
     ].map((key) => [key, state[key]]),
   );
 }
