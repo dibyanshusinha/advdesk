@@ -136,6 +136,9 @@ try {
   await client.getByText("early stage. Call [hidden].").waitFor();
   await client.getByLabel(/^Your name/).fill("Client Example");
   await client.getByLabel("Your phone number").fill("98000 11111");
+  await client
+    .getByLabel(/^Advocates who must not get/)
+    .fill("Adv. Somebody Else");
   // The first request is where a client makes an account.
   await client.getByLabel("Your email").fill("client@example.test");
   await client.getByLabel("Password").fill("correct horse battery");

@@ -24,6 +24,7 @@ const TABLES = [
   // Cases made before clients had accounts belong to nobody, and lapse with age.
   `ALTER TABLE cases ADD COLUMN IF NOT EXISTS client_id INTEGER UNIQUE REFERENCES accounts(id) ON DELETE CASCADE`,
   `ALTER TABLE cases DROP COLUMN IF EXISTS token_hash`,
+  `ALTER TABLE cases ADD COLUMN IF NOT EXISTS avoid JSONB NOT NULL DEFAULT '[]'`,
   `CREATE TABLE IF NOT EXISTS requests (
      id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
      case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
@@ -35,6 +36,8 @@ const TABLES = [
   `ALTER TABLE requests ADD COLUMN IF NOT EXISTS payment JSONB`,
   `ALTER TABLE requests ADD COLUMN IF NOT EXISTS charge JSONB`,
   `ALTER TABLE requests ADD COLUMN IF NOT EXISTS conflict JSONB`,
+  // Held back from an advocate the client wants to avoid: only the client sees it.
+  `ALTER TABLE requests ADD COLUMN IF NOT EXISTS held BOOLEAN NOT NULL DEFAULT false`,
   `ALTER TABLE requests DROP CONSTRAINT IF EXISTS requests_status_check`,
   `ALTER TABLE requests ADD CONSTRAINT requests_status_check CHECK (status IN
      ('waiting', 'accepted', 'declined', 'withdrawn', 'chosen', 'connected', 'closed'))`,
@@ -73,11 +76,20 @@ export async function createCaseStore({ query, transaction }) {
     );
   return {
     /** False if the client already has a case. */
-    async create({ clientId, practice, place, note, name, phone, now }) {
+    async create({ clientId, practice, place, note, name, phone, avoid, now }) {
       await forget(now);
       const rows = await query(
-        "INSERT INTO cases (client_id, practice, place, note, name, phone, created) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (client_id) DO NOTHING RETURNING id",
-        [clientId, practice, place, note, name, phone, now],
+        "INSERT INTO cases (client_id, practice, place, note, name, phone, created, avoid) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (client_id) DO NOTHING RETURNING id",
+        [
+          clientId,
+          practice,
+          place,
+          note,
+          name,
+          phone,
+          now,
+          JSON.stringify(avoid),
+        ],
       );
       return rows.length > 0;
     },
@@ -93,9 +105,9 @@ export async function createCaseStore({ query, transaction }) {
          FROM requests JOIN profiles USING (account_id) WHERE case_id = $1 ORDER BY requests.id DESC`,
         [found.id],
       );
-      const { practice, place, note, name, phone } = found;
+      const { practice, place, note, name, phone, avoid } = found;
       return {
-        ...{ practice, place, note, name, phone },
+        ...{ practice, place, note, name, phone, avoid },
         requests: rows.map((row) => ({
           ...read(row, now),
           conflict: row.conflict || undefined,
@@ -110,7 +122,7 @@ export async function createCaseStore({ query, transaction }) {
       await query("DELETE FROM cases WHERE client_id = $1", [clientId]);
     },
     /** "sent", or why not: "chosen", "open", "limit" or "repeated". */
-    request(clientId, advocateId, now) {
+    request(clientId, advocateId, { now, held }) {
       return withCase(clientId, async (query, { id }) => {
         const sent = (
           await query("SELECT * FROM requests WHERE case_id = $1", [id])
@@ -123,8 +135,8 @@ export async function createCaseStore({ query, transaction }) {
         if (sent.length >= MAX_REQUESTS) return "limit";
         if (count("waiting") + count("accepted") >= MAX_OPEN) return "open";
         await query(
-          "INSERT INTO requests (case_id, account_id, requested) VALUES ($1, $2, $3)",
-          [id, advocateId, now],
+          "INSERT INTO requests (case_id, account_id, requested, held) VALUES ($1, $2, $3, $4)",
+          [id, advocateId, now, held],
         );
         return "sent";
       });
@@ -209,7 +221,7 @@ export async function createCaseStore({ query, transaction }) {
       const rows = await query(
         `SELECT requests.*, practice, place, cases.note, name, phone FROM requests
          JOIN cases ON cases.id = case_id JOIN profiles USING (account_id)
-         WHERE account_id = $1 AND profiles.status = 'verified' ORDER BY requests.id DESC`,
+         WHERE account_id = $1 AND NOT held AND profiles.status = 'verified' ORDER BY requests.id DESC`,
         [accountId],
       );
       return rows.map(({ charge: _charge, payment, ...row }) => ({
@@ -236,7 +248,7 @@ export async function createCaseStore({ query, transaction }) {
       const rows = await query(
         `UPDATE requests SET status = $1, proposal = COALESCE($5::jsonb, proposal),
            conflict = NULL, charge = CASE WHEN $5::jsonb IS NULL THEN charge END FROM profiles
-         WHERE id = $2 AND requests.account_id = $3 AND profiles.account_id = $3 AND profiles.status = 'verified'
+         WHERE id = $2 AND requests.account_id = $3 AND NOT held AND profiles.account_id = $3 AND profiles.status = 'verified'
            AND ((requests.status = 'waiting' AND requested > $4) OR requests.status = 'accepted'
              OR (requests.status = 'chosen' AND $5::jsonb IS NULL))
          RETURNING id`,
@@ -255,6 +267,7 @@ export async function createCaseStore({ query, transaction }) {
       const rows = await query(
         `SELECT requests.*, practice, place, data->>'name' AS advocate FROM requests
          JOIN cases ON cases.id = case_id JOIN profiles USING (account_id)
+         WHERE NOT held
          ORDER BY (requests.status = 'accepted' AND charge IS NULL) DESC, requests.id DESC LIMIT 200`,
       );
       return rows.map((row) => ({

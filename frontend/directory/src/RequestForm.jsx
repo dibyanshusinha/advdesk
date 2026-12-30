@@ -22,6 +22,7 @@ export function RequestForm({
     note: matter.note || "",
     name: "",
     phone: "",
+    avoid: "",
   });
   const [consent, setConsent] = useState(false);
   const [login, setLogin] = useState({ email: "", password: "" });
@@ -88,6 +89,21 @@ export function RequestForm({
           <input type="tel" autoComplete="tel" {...field("phone")} />
           <small>
             Only the advocate you choose in the end sees your name and number.
+          </small>
+        </label>
+        <label>
+          Advocates who must not get your request (optional)
+          <textarea
+            rows="2"
+            maxLength="500"
+            {...field("avoid")}
+            required={false}
+          />
+          <small>
+            For example your present advocate or the other side&apos;s. Write
+            full names or enrolment numbers, one on each line. You see advocates
+            only as numbers, so if you ask one of these by chance, we do not
+            send it and it shows as not answered.
           </small>
         </label>
         {!loggedIn && (

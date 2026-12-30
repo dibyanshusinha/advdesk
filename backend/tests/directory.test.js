@@ -15,6 +15,7 @@ import {
   shortMatter,
 } from "../../frontend/src/shared/advocate-link.js";
 import { shuffled, suggest, whoFits } from "../features/directory/matching.js";
+import { isAvoided } from "../features/directory/avoid.js";
 import { PRACTICES, yearsSince } from "../features/directory/profile.js";
 
 const { createDirectoryApp, directoryConfig } =
@@ -408,6 +409,7 @@ const proposal = {
 async function openCase(
   { call, page, named, signUp },
   note = "Bail needed after an arrest today",
+  avoid,
 ) {
   const token = await signUp("client@example.test", "client");
   assert.equal(
@@ -419,6 +421,7 @@ async function openCase(
           note,
           name: "Client Example",
           phone: "98765 00000",
+          avoid,
           consent: true,
         },
       })
@@ -626,6 +629,48 @@ test("a client can choose again when the chosen advocate pulls out", async (t) =
   // Someone who steps back, perhaps for the other side, no longer sees the names.
   assert.doesNotMatch(JSON.stringify(await inbox(call, tokens.Asha)), /Ravi/);
   assert.equal((await choose("Bimal")).status, 200);
+});
+
+test("a request never reaches an advocate the client wants to avoid", async (t) => {
+  const asha = { name: "Asha Devi Example", enrolmentNumber: "JH/123/2009" };
+  for (const [entry, avoided] of [
+    ["Adv. Asha Example", true],
+    ["A. D. Example", true],
+    ["ASHA DEVI EXAMPLE, Ranchi", true],
+    ["jh 123-2009", true],
+    ["Asha Kumari", false],
+    ["JH/124/2009", false],
+  ])
+    assert.equal(isAvoided([entry], asha), avoided, entry);
+
+  const context = await setup(t);
+  const { call, verified, admin } = context;
+  const avoided = await verified("Asha");
+  const other = await verified("Bimal");
+  const client = await openCase(context, undefined, "Adv. Asha\nSomebody Else");
+  assert.equal((await client.ask("Asha")).status, 200);
+  assert.equal((await client.ask("Bimal")).status, 200);
+  assert.deepEqual(await inbox(call, avoided), []);
+  const [{ id }] = await inbox(call, other);
+  // The client cannot tell which advocate it was, and neither can the administrator.
+  assert.deepEqual(
+    (await client.requests()).map(({ status }) => status),
+    ["waiting", "waiting"],
+  );
+  const listed = await call("get", "/admin/requests", { token: admin });
+  assert.deepEqual(
+    listed.body.requests.map((request) => request.id),
+    [id],
+  );
+  const held = (await client.requests()).find((one) => one.id !== id);
+  assert.doesNotMatch(JSON.stringify((await client.act("get")).body), /held/);
+  const answer = await call("post", `/me/requests/${held.id}/answer`, {
+    token: avoided,
+    body: { proposal },
+  });
+  assert.equal(answer.status, 409);
+  await client.act("post", `/requests/${held.id}/withdraw`);
+  assert.deepEqual(await inbox(call, avoided), []);
 });
 
 test("a request lapses after 24 hours, and a case after 90 days", async (t) => {

@@ -10,6 +10,7 @@ import express from "express";
 import { z } from "zod";
 import { MAX_OPEN, MAX_REQUESTS } from "../../../db/case-requests.js";
 import { maskContact } from "../../../frontend/src/shared/mask.js";
+import { avoidSchema, isAvoided } from "./avoid.js";
 import { whoFits } from "./matching.js";
 import { parse } from "./parse.js";
 import { contactDetails, hideIdentity, line, phoneNumber } from "./profile.js";
@@ -41,6 +42,7 @@ export function createClientCase(store, { now, caseSchema, card, testMoney }) {
     note: line("A summary of the case", MAX_NOTE).transform(maskContact),
     name: line("Your name", 100),
     phone: phoneNumber("Your phone number"),
+    avoid: avoidSchema,
     consent: z.literal(true, "Agree to sharing these details first."),
   });
   const chooseSchema = z.strictObject({
@@ -135,15 +137,15 @@ export function createClientCase(store, { now, caseSchema, card, testMoney }) {
       await store.available(found.practice, now()),
       found.place,
     );
-    if (!fitting.some(({ id }) => id === body.advocateId))
+    const asked = fitting.find(({ id }) => id === body.advocateId);
+    if (!asked)
       return res
         .status(409)
         .json({ error: "This advocate is not taking new cases now." });
-    const outcome = await store.cases.request(
-      req.account.id,
-      body.advocateId,
-      now(),
-    );
+    const outcome = await store.cases.request(req.account.id, body.advocateId, {
+      now: now(),
+      held: isAvoided(found.avoid, asked.profile),
+    });
     if (REFUSED[outcome])
       return res.status(409).json({ error: REFUSED[outcome] });
     await send(req.account.id, res);
