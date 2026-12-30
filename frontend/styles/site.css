@@ -53,12 +53,22 @@ a {
   padding: 0 16px;
 }
 
+.brand {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: #0b1f33;
+  font-size: 20px;
+  text-decoration: none;
+}
+
 .site-header .brand {
   margin-right: auto;
-  color: var(--blue);
-  font-size: 20px;
-  font-weight: 700;
-  text-decoration: none;
+}
+
+.logo {
+  flex: none;
+  height: 32px;
 }
 
 .site-header nav {
@@ -125,6 +135,12 @@ a {
 }
 
 @media (max-width: 480px) {
+  /* Someone logged in on both sides has three links, which leaves room for the logo only. */
+  .site-header:has(nav > :nth-child(3)) .brand b {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
   .site-header > div,
   .site-header nav {
     gap: 12px;

@@ -2,6 +2,7 @@
 import { textIn } from "../shared/hindi.js";
 import { useState } from "react";
 import { useWorkspace } from "../app/workspace-context.jsx";
+import { Logo } from "../components/Logo.jsx";
 import { MatterDocument } from "../components/MatterDocument.jsx";
 import { advocateLink, shortMatter } from "../shared/advocate-link.js";
 import { LANGUAGES } from "../features/voice/languages.js";
@@ -323,6 +324,9 @@ export function MatterPage() {
         <article className="matter-print" aria-hidden="true">
           {bodies.map((body) => (
             <div key={body.id} className="matter-version-print">
+              <div className="brand">
+                <Logo />
+              </div>
               <p className="matter-cover" lang={body.lang}>
                 {cover(body.lang)}
               </p>

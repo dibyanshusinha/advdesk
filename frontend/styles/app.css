@@ -1021,6 +1021,7 @@ dialog .actions {
   }
 
   .matter-cover {
+    margin-top: 8pt;
     margin-bottom: 14pt;
     padding-bottom: 8pt;
     white-space: pre-line;
