@@ -12,6 +12,7 @@ export function readHandoff(options) {
       practice: given.get("practice") || "",
       place: given.get("place") || "",
       note: (given.get("note") || "").slice(0, options.maxNote),
+      avoid: (given.get("avoid") || "").replace(/;\s*/g, "\n").slice(0, 500),
     };
     sessionStorage.setItem(KEY, JSON.stringify(handoff));
     history.replaceState(null, "", "#case");

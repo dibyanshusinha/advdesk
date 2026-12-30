@@ -128,6 +128,12 @@ export function createClientCase(store, { now, caseSchema, card, testMoney }) {
     await store.cases.delete(req.account.id);
     res.json({});
   });
+  router.put("/avoid", async (req, res) => {
+    const body = parse(z.strictObject({ avoid: avoidSchema }), req, res);
+    if (!body) return;
+    await store.cases.setAvoid(req.account.id, body.avoid);
+    await send(req.account.id, res);
+  });
   router.post("/requests", async (req, res) => {
     const body = parse(requestSchema, req, res);
     if (!body) return;

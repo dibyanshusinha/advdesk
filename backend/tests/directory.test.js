@@ -647,6 +647,7 @@ test("a request never reaches an advocate the client wants to avoid", async (t) 
   const { call, verified, admin } = context;
   const avoided = await verified("Asha");
   const other = await verified("Bimal");
+  const chandra = await verified("Chandra");
   const client = await openCase(context, undefined, "Adv. Asha\nSomebody Else");
   assert.equal((await client.ask("Asha")).status, 200);
   assert.equal((await client.ask("Bimal")).status, 200);
@@ -669,6 +670,11 @@ test("a request never reaches an advocate the client wants to avoid", async (t) 
     body: { proposal },
   });
   assert.equal(answer.status, 409);
+  // The list can change later and then counts for new requests.
+  const saved = await client.act("put", "/avoid", { avoid: "Chandra" });
+  assert.deepEqual(saved.body.avoid, ["Chandra"]);
+  assert.equal((await client.ask("Chandra")).status, 200);
+  assert.deepEqual(await inbox(call, chandra), []);
   await client.act("post", `/requests/${held.id}/withdraw`);
   assert.deepEqual(await inbox(call, avoided), []);
 });
@@ -925,7 +931,7 @@ test("changing the password signs out other devices", async (t) => {
   assert.equal((await signIn("another good password")).status, 200);
 });
 
-test("a matter's link carries only the kind of case, the city and a summary", () => {
+test("a matter's link carries only the kind of case, the city, a summary and who to avoid", () => {
   const read = (matter) => {
     const [page, details] = advocateLink("https://a.example/", matter).split(
       "?",
@@ -942,6 +948,7 @@ Practice: Criminal defence
 City: Ranchi
 State: Jharkhand
 Request: Help is needed with a police case at an early stage.
+Advocates in the case: A. Rao; Meera Example
 
 STILL TO CONFIRM
 - Who saw it?`),
@@ -949,6 +956,7 @@ STILL TO CONFIRM
       practice: "Criminal defence",
       place: "Ranchi, Jharkhand",
       note: "Help is needed with a police case at an early stage.",
+      avoid: "A. Rao; Meera Example",
     },
   );
   const short = shortMatter(
@@ -962,7 +970,7 @@ STILL TO CONFIRM
       .note,
     "The client needs bail.",
   );
-  const blank = { practice: "", place: "", note: "" };
+  const blank = { practice: "", place: "", note: "", avoid: "" };
   assert.deepEqual(read("MATTER\nWritten before this section existed"), blank);
   assert.deepEqual(
     read("ADVOCATE NEEDED\nPractice: Not known\nCity: Not known"),

@@ -235,7 +235,7 @@ try {
   );
   await page.locator("#matter-edit").click();
   assert.match(await document.innerText(), /Name: Asha Kumari/);
-  // Only the finished matter leads to advocates, and only four details go along.
+  // Only the finished matter leads to advocates, and only what the link needs goes along.
   const link = new URL(
     await page.locator("#matter-advocates").evaluate((a) => a.href),
   );
@@ -246,6 +246,7 @@ try {
       "Job and labour",
       "Ranchi, Jharkhand",
       "Help is needed with unpaid wages.",
+      "",
     ],
   );
   await page.screenshot({

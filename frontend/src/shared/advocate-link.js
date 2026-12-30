@@ -1,11 +1,10 @@
 /**
  * The link from a prepared matter to the advocate directory. It carries the kind of case,
- * the city and an anonymous summary, after "#", where browsers keep it from servers. The
+ * the city and an anonymous summary and the advocates already in the case, after "#", where browsers keep it from servers. The
  * rest of the matter never leaves this app. Missing details are asked for there.
  */
 export function advocateLink(directory, matter) {
-  const { practice, place, note } = advocateNeeded(matter);
-  return `${directory}#case?${new URLSearchParams({ practice, place, note })}`;
+  return `${directory}#case?${new URLSearchParams(advocateNeeded(matter))}`;
 }
 
 /**
@@ -35,5 +34,7 @@ function advocateNeeded(matter) {
     place: [read("City"), read("State")].filter(Boolean).join(", "),
     // Briefs written before the summary existed have only the one-line request.
     note: read("Summary") || read("Request"),
+    // Who must not get the request; the client checks it before it is used.
+    avoid: read("Advocates in the case"),
   };
 }

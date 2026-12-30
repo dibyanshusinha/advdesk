@@ -77,7 +77,7 @@ try {
   const fromMatter = (place) =>
     advocateLink(
       home,
-      `ADVOCATE NEEDED\nPractice: Criminal defence\nCity: ${place}\nState: Jharkhand\nRequest: Help is needed with a police case.\nSummary: The client needs help with a police case at an early stage.\n`,
+      `ADVOCATE NEEDED\nPractice: Criminal defence\nCity: ${place}\nState: Jharkhand\nRequest: Help is needed with a police case.\nSummary: The client needs help with a police case at an early stage.\nAdvocates in the case: A. Rao; Meera Other\n`,
     );
   await client.goto(fromMatter("Khunti"));
   await client.getByText("No verified advocate").waitFor();
@@ -136,9 +136,10 @@ try {
   await client.getByText("early stage. Call [hidden].").waitFor();
   await client.getByLabel(/^Your name/).fill("Client Example");
   await client.getByLabel("Your phone number").fill("98000 11111");
-  await client
-    .getByLabel(/^Advocates who must not get/)
-    .fill("Adv. Somebody Else");
+  assert.equal(
+    await client.getByLabel(/^Advocates who must not get/).inputValue(),
+    "A. Rao\nMeera Other",
+  );
   // The first request is where a client makes an account.
   await client.getByLabel("Your email").fill("client@example.test");
   await client.getByLabel("Password").fill("correct horse battery");
@@ -222,6 +223,10 @@ try {
   await admin.getByText("Connected").waitFor();
   await shoot(admin, "12-admin-requests");
 
+  await client.getByText("Advocates who must not get your requests").click();
+  await client.getByLabel(/^Full names/).fill("A. Rao\nNew Name");
+  await client.getByRole("button", { name: "Save", exact: true }).click();
+  await client.getByRole("button", { name: "Saved" }).waitFor();
   await client.getByText("End this case").click();
   await client.getByRole("button", { name: "End and delete" }).click();
   await client.getByRole("button", { name: "Send request" }).waitFor();

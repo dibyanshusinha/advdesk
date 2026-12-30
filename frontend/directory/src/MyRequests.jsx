@@ -174,6 +174,7 @@ export function MyRequests({ mine, setMine, end, busy: ending, options }) {
           )}
         </article>
       ))}
+      <AvoidList mine={mine} setMine={setMine} />
       <details>
         <summary>End this case</summary>
         <p>
@@ -185,6 +186,47 @@ export function MyRequests({ mine, setMine, end, busy: ending, options }) {
         </button>
       </details>
     </section>
+  );
+}
+
+/** Someone may hire an advocate, or learn the other side's, after the first request. */
+function AvoidList({ mine, setMine }) {
+  const [names, setNames] = useState(mine.avoid.join("\n"));
+  const [saved, setSaved] = useState(false);
+  const { busy, error, run } = useAction();
+  const save = run(async () => {
+    setMine(
+      await client.api("/case/avoid", {
+        method: "PUT",
+        body: { avoid: names },
+      }),
+    );
+    setSaved(true);
+  });
+  return (
+    <details id="avoid">
+      <summary>Advocates who must not get your requests</summary>
+      <form onSubmit={save}>
+        <label>
+          Full names, one on each line
+          <textarea
+            rows="3"
+            maxLength="500"
+            value={names}
+            onChange={(event) => {
+              setNames(event.target.value);
+              setSaved(false);
+            }}
+          />
+          <small>
+            This counts for requests you send from now on. A request to one of
+            them is not sent and shows as not answered.
+          </small>
+        </label>
+        <button disabled={busy}>{saved ? "Saved" : "Save"}</button>
+        <ErrorText error={error} />
+      </form>
+    </details>
   );
 }
 

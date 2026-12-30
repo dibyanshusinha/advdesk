@@ -22,7 +22,7 @@ export function RequestForm({
     note: matter.note || "",
     name: "",
     phone: "",
-    avoid: "",
+    avoid: matter.avoid || "",
   });
   const [consent, setConsent] = useState(false);
   const [login, setLogin] = useState({ email: "", password: "" });
@@ -100,10 +100,11 @@ export function RequestForm({
             required={false}
           />
           <small>
-            For example your present advocate or the other side&apos;s. Write
-            full names or enrolment numbers, one on each line. You see advocates
-            only as numbers, so if you ask one of these by chance, we do not
-            send it and it shows as not answered.
+            For example your present advocate or the other side&apos;s. Full
+            names are enough, one on each line. Names found in your matter are
+            filled in; please check them. You see advocates only as numbers, so
+            if you ask one of these by chance, we do not send it and it shows as
+            not answered.
           </small>
         </label>
         {!loggedIn && (

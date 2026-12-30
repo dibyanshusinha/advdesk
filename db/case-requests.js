@@ -118,6 +118,14 @@ export async function createCaseStore({ query, transaction }) {
         })),
       };
     },
+    /** False if there is no case. Counts for requests sent from now on. */
+    async setAvoid(clientId, avoid) {
+      const rows = await query(
+        "UPDATE cases SET avoid = $1 WHERE client_id = $2 RETURNING id",
+        [JSON.stringify(avoid), clientId],
+      );
+      return rows.length > 0;
+    },
     async delete(clientId) {
       await query("DELETE FROM cases WHERE client_id = $1", [clientId]);
     },
