@@ -63,7 +63,8 @@ export function createWorkspace() {
     editIndex: null,
     busy: false,
     retry: false,
-    matterBusy: false,
+    // Which version of the matter is being written: english, hindi or none.
+    matterBusy: "",
     matterError: "",
   };
   const listeners = new Set();
@@ -252,30 +253,24 @@ export function createWorkspace() {
       }
     }
   }
-  // Write the brief from the conversation as it stands now, replacing any earlier one.
-  async function writeMatter() {
+  // Run one matter request at a time; `apply` gets the result if it is still wanted.
+  async function requestMatter(busy, path, body, apply) {
     if (state.matterBusy || !state.sessionId) return;
     const controller = new AbortController();
     matterRequest = controller;
-    const startedAt = version;
-    update({ matterBusy: true, matterError: "" });
+    update({ matterBusy: busy, matterError: "" });
     try {
-      const { matter } = await api(`/session/${state.sessionId}/matter`, {
-        body: { turns: state.turns },
+      const result = await api(`/session/${state.sessionId}/matter${path}`, {
+        body,
         signal: AbortSignal.any([
           controller.signal,
           AbortSignal.timeout(190000),
         ]),
       });
       if (matterRequest !== controller) return;
-      update({
-        matter: {
-          text: matter,
-          created: Date.now(),
-          stale: version !== startedAt,
-        },
-      });
+      apply(result);
       persist();
+      return true;
     } catch (error) {
       if (matterRequest === controller)
         update({
@@ -287,15 +282,56 @@ export function createWorkspace() {
     } finally {
       if (matterRequest === controller) {
         matterRequest = null;
-        update({ matterBusy: false });
+        update({ matterBusy: "" });
       }
     }
+  }
+  // Write both versions from the conversation as it stands now, replacing any earlier ones.
+  async function writeMatter() {
+    const startedAt = version;
+    const written = await requestMatter(
+      "english",
+      "",
+      { turns: state.turns },
+      ({ matter }) =>
+        update({
+          matter: {
+            text: matter,
+            created: Date.now(),
+            stale: version !== startedAt,
+          },
+        }),
+    );
+    if (written) await matchMatter();
+  }
+  // Make the other version say the same as the one written or corrected last.
+  async function matchMatter() {
+    const { matter } = state;
+    if (!matter) return;
+    const fromHindi = matter.corrected === "hindi";
+    await requestMatter(
+      fromHindi ? "english" : "hindi",
+      "/translation",
+      {
+        text: fromHindi ? matter.hindi : matter.text,
+        to: fromHindi ? "english" : "hindi",
+      },
+      (result) =>
+        update({
+          matter: {
+            ...state.matter,
+            [fromHindi ? "text" : "hindi"]: result.matter,
+            corrected: null,
+            missing: result.missing,
+          },
+        }),
+    );
   }
   function cancelMatter() {
     const running = matterRequest;
     matterRequest = null;
     running?.abort();
-    update({ matterBusy: false, matterError: "" });
+    update({ matterBusy: "", matterError: "" });
   }
   // Upload picked photos (or frames from a video) so the next message can refer to them.
   async function attach(files) {
@@ -415,7 +451,6 @@ export function createWorkspace() {
     // Delete the previous conversation from the server: nothing else can reach it.
     confirmNewConversation() {
       stop();
-      voice.prepare();
       cancel();
       cancelMatter();
       const previous = state.sessionId;
@@ -424,7 +459,7 @@ export function createWorkspace() {
         ...restoreSession(),
         page: "conversation",
         retry: false,
-        dialog: null,
+        dialog: "language",
         status: "Tap the orb to speak or type below",
       });
       persist();
@@ -433,6 +468,11 @@ export function createWorkspace() {
           /* Unreachable sessions still expire after the retention period. */
         });
     },
+    // The first step of a new conversation.
+    startIn(language) {
+      actions.preference("language", language);
+      update({ dialog: null });
+    },
     // Open the brief, writing it first if there is none yet.
     openMatter() {
       stop();
@@ -440,8 +480,15 @@ export function createWorkspace() {
       if (!state.matter) writeMatter();
     },
     writeMatter,
-    editMatter(text) {
-      update({ matter: { ...state.matter, text } });
+    matchMatter,
+    editMatter(language, text) {
+      update({
+        matter: {
+          ...state.matter,
+          [language === "hindi" ? "hindi" : "text"]: text,
+          corrected: language,
+        },
+      });
       persist();
     },
     resume() {

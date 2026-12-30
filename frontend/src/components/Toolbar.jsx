@@ -1,4 +1,4 @@
-/** The bar under the header: keep conversation navigation and spoken-reply preference within reach. */
+/** The bar under the header: keep conversation navigation and settings within reach. */
 import { useWorkspace } from "../app/workspace-context.jsx";
 export function Toolbar() {
   const { state: s, actions: a } = useWorkspace();
@@ -20,12 +20,11 @@ export function Toolbar() {
       </button>
       <button
         className="btn subtle"
-        id="voice-output"
+        id="open-settings"
         type="button"
-        aria-pressed={s.preferences.voice}
-        onClick={() => a.preference("voice", !s.preferences.voice)}
+        onClick={() => a.setDialog("settings")}
       >
-        Spoken replies {s.preferences.voice ? "on" : "off"}
+        Settings · <span lang="hi">सेटिंग्स</span>
       </button>
     </div>
   );

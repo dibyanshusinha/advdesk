@@ -6,6 +6,8 @@ import { join } from "node:path";
 process.env.ADVDESK_CONVERSATION_PORT = "3019";
 process.env.ADVDESK_INTAKE_DATABASE = ":memory:";
 const { createApp } = await import("../../backend/app.js");
+const { englishLabels, hindiLabels } =
+  await import("../../backend/features/conversation/matter-language.js");
 const app = await createApp();
 let failNext = false,
   slowNext = false;
@@ -23,6 +25,14 @@ app.locals.converse = async () => {
 };
 app.locals.prepareMatter = async ({ turns }) => ({
   matter: `MATTER\nUnpaid delivery\n\nCLIENT\nName: To be filled in\n\nWHAT HAPPENED\n- ${turns.length} messages\n\nADVOCATE NEEDED\nPractice: Job and labour\nCity: Ranchi\nState: Jharkhand\nRequest: Help is needed with unpaid wages.`,
+});
+// Stands in for the model: the fixed words change language, the rest is marked.
+app.locals.translateMatter = async ({ text, to }) => ({
+  matter:
+    to === "hindi"
+      ? hindiLabels(englishLabels(text)).replace("Unpaid", "बकाया")
+      : englishLabels(text).replace("बकाया", "Unpaid"),
+  missing: [],
 });
 const server = await new Promise((resolve) => {
   const value = app.listen(3019, "127.0.0.1", () => resolve(value));
@@ -62,6 +72,11 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("http://127.0.0.1:3019");
   await page.locator("#new-matter").click();
+  // The language comes first.
+  await page
+    .locator("#choose-language")
+    .getByRole("button", { name: "English" })
+    .click();
   async function send(text) {
     await page.locator("#message").fill(text);
     const response = page.waitForResponse(
@@ -235,6 +250,29 @@ try {
   );
   await page.locator("#matter-edit").click();
   assert.match(await document.innerText(), /Name: Asha Kumari/);
+  // The Hindi version follows a correction made in English, and the other way round.
+  const matched = () =>
+    page.locator("#matter-status").filter({ hasText: "Check every" }).waitFor();
+  const version = (name) =>
+    page
+      .locator(".matter-paper")
+      .getByRole("button", { name, exact: true })
+      .click();
+  await matched();
+  await version("हिन्दी");
+  await document.getByRole("heading", { name: "क्या हुआ" }).waitFor();
+  assert.match(await document.innerText(), /बकाया[\s\S]*नाम: Asha Kumari/);
+  await page.locator("#matter-edit").click();
+  await brief.fill(
+    (await brief.inputValue()).replace("Asha Kumari", "Asha Kumari Devi"),
+  );
+  await page.locator("#matter-edit").click();
+  await matched();
+  await version("English");
+  assert.match(
+    await document.innerText(),
+    /Unpaid[\s\S]*Name: Asha Kumari Devi/,
+  );
   // Only the finished matter leads to advocates, and only what the link needs goes along.
   const link = new URL(
     await page.locator("#matter-advocates").evaluate((a) => a.href),
@@ -269,7 +307,7 @@ try {
   await page.emulateMedia({ media: "print" });
   assert.match(
     await page.locator(".matter-print").innerText(),
-    /CONFIDENTIAL[\s\S]*Asha Kumari/,
+    /CONFIDENTIAL[\s\S]*Asha Kumari[\s\S]*गोपनीय[\s\S]*Asha Kumari/,
   );
   assert.equal(await page.locator(".matter-screen").isVisible(), false);
   assert.equal(await page.locator(".toolbar").isVisible(), false);
@@ -314,6 +352,10 @@ try {
   );
   await page.locator("#new-conversation-confirm").click();
   assert.equal((await deleted).status(), 204);
+  await page
+    .locator("#choose-language")
+    .getByRole("button", { name: "English" })
+    .click();
   assert.equal(await page.locator(".turn.user").count(), 0);
   assert.equal(await page.locator("#open-matter").isVisible(), false);
   assert.equal(await brief.count(), 0);
@@ -356,6 +398,10 @@ try {
   const voice = await voiceContext.newPage();
   await voice.goto("http://127.0.0.1:3019");
   await voice.locator("#new-matter").click();
+  await voice
+    .locator("#choose-language")
+    .getByRole("button", { name: "English" })
+    .click();
   await voice.locator("#microphone").click();
   await voice.locator("#consent-start").click();
   await voice.waitForFunction(
@@ -448,8 +494,6 @@ try {
       if (String(url).endsWith(".wav")) window.clips.push(String(url));
       return get(url, ...rest);
     };
-    if (!localStorage.getItem("advdesk-preferences"))
-      localStorage.setItem("advdesk-preferences", '{"language":"hinglish"}');
     // Keep what the stand-in voice is asked to say.
     const said = [];
     const post = Worker.prototype.postMessage;
@@ -484,6 +528,10 @@ try {
   spoken.on("pageerror", (error) => errors.push(error.message));
   await spoken.goto("http://127.0.0.1:3019");
   await spoken.locator("#new-matter").click();
+  await spoken
+    .locator("#choose-language")
+    .getByRole("button", { name: "हिन्दी" })
+    .click();
   if (process.env.ADVDESK_SCREENSHOTS) {
     await spoken.setViewportSize({ width: 390, height: 844 });
     await spoken.screenshot({
@@ -495,15 +543,6 @@ try {
     });
   }
   await spoken.locator("#microphone").click();
-  // An earlier Hinglish choice carries over as Hindi.
-  await spoken
-    .locator('#consent-language [aria-pressed="true"]')
-    .filter({ hasText: "हिन्दी" })
-    .waitFor();
-  await spoken
-    .locator("#consent-language")
-    .getByRole("button", { name: "हिन्दी" })
-    .click();
   if (process.env.ADVDESK_SCREENSHOTS)
     await spoken.screenshot({
       path: `${process.env.ADVDESK_SCREENSHOTS}/voice-consent.png`,
@@ -536,10 +575,13 @@ try {
   const languageReply = spoken.waitForRequest(
     (r) => r.url().endsWith("/api/conversation") && r.method() === "POST",
   );
+  // The language can be changed in Settings, even while listening.
+  await spoken.locator("#open-settings").click();
   await spoken
     .locator("#language")
     .getByRole("button", { name: "English" })
     .click();
+  await spoken.locator("#settings-done").click();
   const languageBody = (await languageReply).postDataJSON();
   assert.equal(languageBody.language, "english");
   assert.equal(languageBody.turns[0].content, "मेरा phone चोरी हो गया");

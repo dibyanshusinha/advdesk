@@ -254,8 +254,9 @@ export function createVoiceController({ get, update, add, respond }) {
     },
     preferenceChanged(key) {
       if (key === "language") {
+        // Don't finish a message in the old language.
+        if (get().voiceMode === "speaking") stop();
         prepare();
-        if (get().dialog === "voice-consent") readNotice();
         if (!listening) return;
         // Listen again in the new language; words already captured are still sent.
         pauseCapture();

@@ -10,6 +10,8 @@ import {
 
 const PORT = 3022;
 const DIRECTORY_PORT = 3023;
+const { hindiLabels } =
+  await import("../../backend/features/conversation/matter-language.js");
 process.env.ADVDESK_CONVERSATION_PORT = String(PORT);
 process.env.ADVDESK_DIRECTORY_PORT = String(DIRECTORY_PORT);
 process.env.ADVDESK_INTAKE_DATABASE = ":memory:";
@@ -25,6 +27,10 @@ const directory = await createDirectoryApp({
 const app = await createApp();
 app.locals.converse = async () => ({
   reply: "An inherited gun is a better starting point. Where are you now?",
+});
+app.locals.translateMatter = async ({ text }) => ({
+  matter: hindiLabels(text),
+  missing: [],
 });
 app.locals.prepareMatter = async () => ({
   matter:
@@ -79,6 +85,10 @@ try {
     await page.getByRole("link", { name: /create your profile/ }).waitFor();
     await shoot("1-home");
     await page.locator("#new-matter").click();
+    await page
+      .locator("#choose-language")
+      .getByRole("button", { name: "English" })
+      .click();
     await page.locator("#message").fill("It was my late grandfather's gun.");
     await page.getByRole("button", { name: "Send reply" }).click();
     await page.locator("#open-matter").waitFor();

@@ -25,7 +25,8 @@ export function restoreSession(saved = {}) {
     sessionId: saved.sessionId || null,
     serverRevision: saved.serverRevision || 0,
     pendingRequest: saved.pendingRequest || null,
-    // The brief for an advocate: { text, created, stale }.
+    // The brief for an advocate: { text (English), hindi, created, stale, corrected, missing }.
+    // `corrected` names the version changed since the two last matched.
     matter: typeof saved.matter?.text === "string" ? saved.matter : null,
     // Photos picked for the next message: { id, name }.
     attachments: Array.isArray(saved.attachments) ? saved.attachments : [],

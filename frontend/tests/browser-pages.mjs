@@ -149,6 +149,10 @@ try {
   // A phone keyboard may add a space at the end.
   await logIn(`${loginKey} `);
   await page.locator("#new-matter").click();
+  await page
+    .locator("#choose-language")
+    .getByRole("button", { name: "English" })
+    .click();
   await send("A bike hit my car.");
   await reply(1);
   const [first] = requests;
@@ -275,12 +279,21 @@ try {
   assert.match(brief.system[0].text, /prepare a matter brief/);
   assert.match(JSON.stringify(brief.messages), /CLIENT: In Ranchi\./);
   assert.ok(brief.messages[0].content.some((part) => part.type === "image"));
+  // The Hindi version is a translation of that brief.
+  await page.waitForFunction(
+    () => !document.querySelector("#matter-edit").disabled,
+  );
+  assert.match(requests[6].body.system[0].text, /translate a matter brief/);
   await page.locator("#back").click();
 
   // A new conversation deletes the last one, and logging out forgets the device.
   await page.locator("#back").click();
   await page.locator("#new-matter").click();
   await page.locator("#new-conversation-confirm").click();
+  await page
+    .locator("#choose-language")
+    .getByRole("button", { name: "English" })
+    .click();
   await page.locator("#back").click();
   await page.locator("#log-out").click();
   await page.locator("#login").waitFor();

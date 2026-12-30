@@ -4,7 +4,6 @@
  */
 import { useWorkspace } from "../app/workspace-context.jsx";
 import { Chat } from "../components/Chat.jsx";
-import { LanguagePicker } from "../components/LanguagePicker.jsx";
 import { VoiceOrb } from "../components/VoiceOrb.jsx";
 import { photoUrl } from "../shared/api.js";
 import { useRef, useState } from "react";
@@ -31,7 +30,6 @@ export function ConversationPage() {
       <p className="state" id="voice-state" role="status">
         {s.status}
       </p>
-      <LanguagePicker id="language" />
       {s.preferences.voice && s.ownVoice === "loading" && (
         <p className="note own-voice" id="own-voice" role="status">
           Getting AdvDesk’s own voice ready, first time only…{" "}

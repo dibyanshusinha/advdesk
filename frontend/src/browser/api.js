@@ -5,7 +5,11 @@
  */
 import policy from "../../../backend/features/conversation/reply-prompt.md?raw";
 import matterPolicy from "../../../backend/features/conversation/matter-prompt.md?raw";
-import { writeMatter } from "../../../backend/features/conversation/matter.js";
+import translationPolicy from "../../../backend/features/conversation/matter-translation-prompt.md?raw";
+import {
+  translateMatter,
+  writeMatter,
+} from "../../../backend/features/conversation/matter.js";
 import {
   MAX_FILES_PER_SESSION,
   replyTo,
@@ -116,12 +120,13 @@ function readable(error, signal) {
   );
 }
 
-async function matter(value, { turns }, signal) {
+async function matter(value, body, signal) {
+  const options = (prompt) =>
+    modelOptions(value, modelConfig(), prompt, signal);
   try {
-    return await writeMatter(
-      turns,
-      modelOptions(value, modelConfig(), matterPolicy, signal),
-    );
+    return await (body.turns
+      ? writeMatter(body.turns, options(matterPolicy))
+      : translateMatter(body, options(translationPolicy)));
   } catch (error) {
     throw readable(error, signal);
   }
@@ -175,7 +180,9 @@ export async function api(
     return { sessionId: session.id, revision: 0 };
   }
   const [, id, part] =
-    path.match(/^\/session\/([^/]+)(\/files|\/matter)?$/) || [];
+    path.match(
+      /^\/session\/([^/]+)(\/files|\/matter|\/matter\/translation)?$/,
+    ) || [];
   if (!id) throw new ApiError("Not found.", 404);
   if (method === "DELETE") {
     if (session?.id === id) session = null;
@@ -183,7 +190,7 @@ export async function api(
     return {};
   }
   const value = find(id);
-  if (part === "/matter") return matter(value, body, signal);
+  if (part?.startsWith("/matter")) return matter(value, body, signal);
   if (part === "/files") {
     if (Object.keys(value.files).length >= MAX_FILES_PER_SESSION)
       throw new ApiError(

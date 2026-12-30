@@ -102,19 +102,34 @@ button:disabled {
   background: #fff;
 }
 
-.conversation > .languages {
-  flex: none;
-  margin: 8px auto;
-}
-
 .own-voice {
   margin: 0 auto 6px;
   font-size: 13px;
   text-align: center;
 }
 
-#consent-language {
-  margin: 6px 0 14px;
+#language {
+  margin: 6px 0 18px;
+}
+
+#choose-language-title span {
+  display: block;
+  font-size: 18px;
+}
+
+.language-card {
+  display: block;
+  width: 100%;
+  min-height: 64px;
+  margin-top: 12px;
+  font-size: 20px;
+}
+
+.setting {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 20px;
 }
 
 #voice-consent .notice {
@@ -992,6 +1007,10 @@ dialog .actions {
     padding-bottom: 8pt;
     white-space: pre-line;
     border-bottom: 1px solid #000;
+  }
+
+  .matter-version-print + .matter-version-print {
+    break-before: page;
   }
 
   .matter-print h3 {

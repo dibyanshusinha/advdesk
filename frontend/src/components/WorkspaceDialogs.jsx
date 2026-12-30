@@ -6,7 +6,7 @@ import { useWorkspace } from "../app/workspace-context.jsx";
 import { LanguagePicker } from "./LanguagePicker.jsx";
 import { Dialog } from "./Dialog.jsx";
 import { browserOnly } from "../shared/api.js";
-import { languageOf } from "../features/voice/languages.js";
+import { LANGUAGES, languageOf } from "../features/voice/languages.js";
 import { userText } from "../features/workspace/session.js";
 
 const place = browserOnly ? "browser" : "computer";
@@ -53,7 +53,6 @@ export function WorkspaceDialogs() {
         onDismiss={typeInstead}
       >
         <h2 id="consent-title">{consent.title}</h2>
-        <LanguagePicker id="consent-language" />
         {languageOf(s.preferences.language).notice.map((line) => (
           <p key={line} className="notice">
             {line}
@@ -73,6 +72,58 @@ export function WorkspaceDialogs() {
             onClick={a.allowVoice}
           >
             {consent.allow}
+          </button>
+        </div>
+      </Dialog>
+      <Dialog
+        id="choose-language"
+        aria-labelledby="choose-language-title"
+        open={s.dialog === "language"}
+        onDismiss={() => a.setDialog(null)}
+      >
+        <h2 id="choose-language-title">
+          Choose your language
+          <span lang="hi">अपनी भाषा चुनें</span>
+        </h2>
+        {LANGUAGES.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            className="btn language-card"
+            lang={id === "hindi" ? "hi" : undefined}
+            onClick={() => a.startIn(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </Dialog>
+      <Dialog
+        id="settings"
+        aria-labelledby="settings-title"
+        open={s.dialog === "settings"}
+        onDismiss={() => a.setDialog(null)}
+      >
+        <h2 id="settings-title">Settings</h2>
+        <p>
+          Language · <span lang="hi">भाषा</span>
+        </p>
+        <LanguagePicker id="language" />
+        <label className="setting">
+          <input
+            id="voice-output"
+            type="checkbox"
+            checked={s.preferences.voice}
+            onChange={(event) => a.preference("voice", event.target.checked)}
+          />
+          Spoken replies
+        </label>
+        <div className="actions">
+          <button
+            className="btn primary"
+            id="settings-done"
+            onClick={() => a.setDialog(null)}
+          >
+            Done
           </button>
         </div>
       </Dialog>
