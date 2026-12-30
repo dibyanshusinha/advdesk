@@ -5,6 +5,7 @@
 import { useWorkspace } from "../app/workspace-context.jsx";
 import { Chat } from "../components/Chat.jsx";
 import { VoiceOrb } from "../components/VoiceOrb.jsx";
+import { photoUrl } from "../shared/api.js";
 import { useRef, useState } from "react";
 
 export function ConversationPage() {
@@ -78,7 +79,7 @@ export function ConversationPage() {
             {s.attachments.map((file, i) => (
               <li key={file.id}>
                 <img
-                  src={`/api/conversation/session/${s.sessionId}/files/${file.id}`}
+                  src={photoUrl(s.sessionId, file.id)}
                   alt={file.name || `Photo ${i + 1}`}
                 />
                 <button

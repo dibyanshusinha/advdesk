@@ -17,7 +17,19 @@ npm run dev
 
 Open [AdvDesk](http://127.0.0.1:3002). `npm start` builds and serves the production app. Development provides Vite hot reload and watched Express on the same loopback origin. `npm run check:llm` sends one fictional message to confirm the model connection.
 
-### From a phone, on your GitHub account
+### Always on, from GitHub Pages
+
+A browser-only build of the same chat is published to <https://dibyanshusinha.github.io/advdesk/> whenever `main` changes. It needs no server: it uses the same prompt and turn logic (`reply-prompt.md`, `turn.js`), calls Gemini or Claude straight from the browser with a key you enter on the page, and keeps conversations in that browser.
+
+One-time setup: in the repository's **Settings → Pages**, set **Source** to **GitHub Actions**.
+
+- **Public:** the page, its code and the prompt. Anyone can open it, but they get no replies without their own key and cannot see your conversations.
+- **Private to your browser:** your key and your conversations. The key goes only to the provider you pick; the page's content security policy blocks every other address.
+- **Not protected:** anyone who can use your unlocked browser can use the key, and other pages published under the same `github.io` account share the same browser storage. Use a separate key with a spending limit, and delete it if a device is lost.
+
+Never pass a key to this build, not even from GitHub secrets: whatever goes into a public page can be read. `npm run build:pages` builds it into `frontend/dist-pages/`.
+
+### In a private GitHub codespace
 
 GitHub Codespaces can run the whole app behind your GitHub sign-in.
 
@@ -35,6 +47,7 @@ Follow the [guided reading order](docs/architecture/repository.md#reading-the-co
 - `frontend/src/pages/`: home and conversation screens.
 - `frontend/src/features/workspace/`: browser state, requests, edits and recovery.
 - `frontend/src/features/voice/`: browser speech recognition and playback.
+- `frontend/src/browser/`: stand-in for the server in the GitHub Pages build.
 - `backend/features/conversation/`: session API, conversation turn, prompt and model adapters.
 - `db/intake-sessions.js`: conversation persistence and transcript history.
 - `backend/tests/`, `db/tests/`, `frontend/tests/`: isolated regressions.
@@ -49,6 +62,7 @@ npm run lint      # ESLint for all code plus a Prettier check
 npm test
 npm run test:e2e
 npm run test:e2e:dev
+npm run test:e2e:pages # The GitHub Pages build, with mocked model replies
 npm run check:llm # Optional live model call with fictional text
 ```
 

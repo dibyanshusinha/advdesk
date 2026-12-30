@@ -9,5 +9,6 @@ test-results/
 playwright-report/
 
 /frontend/dist/
+/frontend/dist-pages/
 
 .DS_Store

@@ -7,8 +7,10 @@ import { createRoot } from "react-dom/client";
 import { AppErrorBoundary } from "./app/AppErrorBoundary.jsx";
 import { App } from "./app/App.jsx";
 import { WorkspaceProvider } from "./app/workspace-context.jsx";
+import { prepare } from "./shared/api.js";
 import "../styles/app.css";
 
+await prepare();
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     <AppErrorBoundary>

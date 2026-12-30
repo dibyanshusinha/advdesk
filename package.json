@@ -11,6 +11,7 @@
     "dev:conversation": "node backend/scripts/dev.mjs",
     "start": "node backend/server.js",
     "build": "node backend/scripts/check-source.mjs && vite build --config frontend/vite.config.js",
+    "build:pages": "vite build --config frontend/vite.config.js --mode pages",
     "test": "node --import ./backend/tests/model-test-environment.js --test backend/tests/conversation*.test.js db/tests/*.test.js",
     "test:e2e": "node frontend/tests/browser-intake.mjs",
     "format": "prettier --write backend frontend/src frontend/tests db",
@@ -19,6 +20,7 @@
     "pretest": "npm run build",
     "pretest:e2e": "npm run build",
     "test:e2e:dev": "node frontend/tests/browser-intake-dev.mjs",
+    "test:e2e:pages": "npm run build:pages && node frontend/tests/browser-pages.mjs",
     "check:llm": "node backend/scripts/check-llm.mjs"
   },
   "dependencies": {

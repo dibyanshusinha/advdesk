@@ -198,6 +198,7 @@ export function createWorkspace() {
         }
       }
       if (!current()) return;
+      if (error.code === "MODEL_KEY_NEEDED") update({ dialog: "model-key" });
       if (error.status === 410)
         update({
           sessionId: null,

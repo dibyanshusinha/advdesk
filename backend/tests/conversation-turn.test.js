@@ -171,7 +171,7 @@ test("photos become labelled image parts, newest first within the budget", async
   const file = (kind) => ({
     mediaType: "image/jpeg",
     kind,
-    buffer: Buffer.from("img"),
+    data: "aW1n",
   });
   const turns = [
     { role: "user", content: "Old photos", attachments: ids.slice(0, 2) },

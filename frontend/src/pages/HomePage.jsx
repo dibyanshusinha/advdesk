@@ -1,5 +1,7 @@
 /** Entry points for a new chat or the active conversation retained in this tab. */
 import { useWorkspace } from "../app/workspace-context.jsx";
+import { ModelKeyCard } from "../components/ModelKey.jsx";
+import { browserOnly } from "../shared/api.js";
 export function HomePage() {
   const { state: s, actions: a } = useWorkspace();
   return (
@@ -37,6 +39,7 @@ export function HomePage() {
           </span>
           <span aria-hidden="true">→</span>
         </button>
+        {browserOnly && <ModelKeyCard />}
       </div>
     </section>
   );

@@ -3,6 +3,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "../app/workspace-context.jsx";
+import { photoUrl } from "../shared/api.js";
 import { intro } from "../features/workspace/session.js";
 
 export function Chat() {
@@ -44,7 +45,7 @@ export function Chat() {
                   {turn.attachments.map((id, i) => (
                     <img
                       key={id}
-                      src={`/api/conversation/session/${s.sessionId}/files/${id}`}
+                      src={photoUrl(s.sessionId, id)}
                       alt={`Shared photo ${i + 1}`}
                       loading="lazy"
                     />
