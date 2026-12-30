@@ -34,8 +34,12 @@ const options = (transport, loadFile) => ({
     return file && { ...file, data: file.buffer.toString("base64") };
   },
 });
-export async function converse({ turns }, transport = fetch, loadFile) {
-  return replyTo(turns, { ...options(transport, loadFile), policy });
+export async function converse(
+  { turns, language },
+  transport = fetch,
+  loadFile,
+) {
+  return replyTo(turns, { ...options(transport, loadFile), policy, language });
 }
 export async function prepareMatter(
   { turns },

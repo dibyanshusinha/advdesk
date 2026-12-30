@@ -3,6 +3,7 @@
  * The server keeps original text; browser storage lets the active conversation
  * recover after reload. Request IDs and revisions make retry safe.
  */
+import { defaultLanguage } from "../voice/languages.js";
 import { api } from "../../shared/api.js";
 import { readLocal } from "../../shared/storage.js";
 import { createVoiceController } from "../voice/voice-controller.js";
@@ -38,6 +39,7 @@ export function createWorkspace() {
     preferences: {
       voice: true,
       motion: matchMedia("(prefers-reduced-motion: reduce)").matches,
+      language: defaultLanguage(),
       ...readLocal("advdesk-preferences", {}),
     },
     status: "Tap the orb to speak or type below",
@@ -47,6 +49,7 @@ export function createWorkspace() {
     voiceConsent: readLocal("advdesk-voice-consent", false) === true,
     retentionDays: 30,
     attachmentsEnabled: false,
+    naturalVoice: false,
     uploading: false,
     sendAnswer: false,
     dialog: null,
@@ -188,6 +191,7 @@ export function createWorkspace() {
         body: {
           sessionId: state.sessionId,
           turns: state.turns,
+          language: state.preferences.language,
           requestId: state.pendingRequest.id,
           expectedRevision: state.pendingRequest.expectedRevision,
           ...(state.pendingRequest.supersedes
@@ -449,7 +453,7 @@ export function createWorkspace() {
       } catch {
         /* Voice remains usable without storage. */
       }
-      voice.preferenceChanged();
+      voice.preferenceChanged(key);
     },
     microphone() {
       voice.toggle();
@@ -532,10 +536,13 @@ export function createWorkspace() {
       disposed = false;
       const controller = new AbortController();
       api("/settings", { signal: controller.signal })
-        .then(({ retentionDays, attachments }) => {
+        .then(({ retentionDays, attachments, naturalVoice }) => {
           if (disposed) return;
           if (retentionDays) update({ retentionDays });
-          update({ attachmentsEnabled: attachments === true });
+          update({
+            attachmentsEnabled: attachments === true,
+            naturalVoice: naturalVoice === true,
+          });
         })
         .catch(() => {
           /* The consent text falls back to the default period. */

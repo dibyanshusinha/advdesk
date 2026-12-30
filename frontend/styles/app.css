@@ -93,6 +93,42 @@ button:disabled {
   background: var(--pale);
 }
 
+.languages {
+  display: flex;
+  width: fit-content;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+}
+
+.conversation > .languages {
+  flex: none;
+  margin: 8px auto;
+}
+
+#consent-language {
+  margin: 6px 0 14px;
+}
+
+.languages button {
+  min-height: 34px;
+  padding: 4px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.languages button[aria-pressed="true"] {
+  background: var(--pale);
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

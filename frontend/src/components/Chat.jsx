@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "../app/workspace-context.jsx";
 import { photoUrl } from "../shared/api.js";
-import { intro } from "../features/workspace/session.js";
+import { languageOf } from "../features/voice/languages.js";
 
 export function Chat() {
   const { state: s, actions: a } = useWorkspace();
@@ -14,6 +14,7 @@ export function Chat() {
   useEffect(() => {
     if (follow.current) ref.current.scrollTop = ref.current.scrollHeight;
   }, [s.turns]);
+  const { intro } = languageOf(s.preferences.language);
   let statement = -1;
   return (
     <div

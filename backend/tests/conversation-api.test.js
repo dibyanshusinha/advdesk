@@ -375,6 +375,7 @@ test("expiry moves forward with each message and settings report the period", as
   assert.deepEqual((await get("/api/conversation/settings")).body, {
     retentionDays: 30,
     attachments: true,
+    naturalVoice: false,
   });
   const id = await session();
   const stored = app.locals.sessionStore.get(id);

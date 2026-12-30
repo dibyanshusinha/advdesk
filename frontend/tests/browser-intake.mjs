@@ -420,6 +420,100 @@ try {
     ["I paid 8000."],
   );
   await voiceContext.close();
+
+  // Languages and the natural voice: listen in Hindi, speak with streamed audio, and
+  // fall back to the browser's voice when the service is not available.
+  let speechCalls = [],
+    speechFails = false;
+  app.locals.speechKey = () => "test";
+  app.locals.streamSpeech = async function* (_transport, body) {
+    speechCalls.push({ text: body.text, language: body.language });
+    if (speechFails)
+      throw Object.assign(new Error("Limit"), { code: "SPEECH_LIMIT" });
+    // An odd split: samples must survive being cut across chunks.
+    yield new Uint8Array(4801);
+    yield new Uint8Array(4799);
+  };
+  const languageContext = await browser.newContext();
+  await languageContext.addInitScript(() => {
+    window.recognitions = [];
+    window.SpeechRecognition = class {
+      start() {
+        window.recognitions.push(this.lang);
+        window.testRecognition = this;
+      }
+      abort() {}
+    };
+    window.browserSpoke = [];
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        cancel() {},
+        getVoices: () => [],
+        speak(utterance) {
+          window.browserSpoke.push([utterance.lang, utterance.text]);
+          setTimeout(() => utterance.onend?.(), 20);
+        },
+      },
+    });
+  });
+  const spoken = await languageContext.newPage();
+  spoken.on("pageerror", (error) => errors.push(error.message));
+  await spoken.goto("http://127.0.0.1:3019");
+  await spoken.locator("#new-matter").click();
+  if (process.env.ADVDESK_SCREENSHOTS) {
+    await spoken.setViewportSize({ width: 390, height: 844 });
+    await spoken.screenshot({
+      path: `${process.env.ADVDESK_SCREENSHOTS}/voice-phone.png`,
+    });
+    await spoken.setViewportSize({ width: 1280, height: 800 });
+    await spoken.screenshot({
+      path: `${process.env.ADVDESK_SCREENSHOTS}/voice-desktop.png`,
+    });
+  }
+  await spoken.locator("#microphone").click();
+  await spoken
+    .locator("#consent-language")
+    .getByRole("button", { name: "Hinglish" })
+    .click();
+  if (process.env.ADVDESK_SCREENSHOTS)
+    await spoken.screenshot({
+      path: `${process.env.ADVDESK_SCREENSHOTS}/voice-consent.png`,
+    });
+  await spoken.locator("#consent-start").click();
+  // The greeting is read in Hinglish, then listening starts by itself.
+  await spoken.waitForFunction(() => window.recognitions.length === 1);
+  assert.deepEqual(
+    speechCalls.map(({ language }) => language),
+    ["hinglish"],
+  );
+  assert.match(speechCalls[0].text, /^Namaste/);
+  // Changing the language while listening keeps what was already said.
+  await spoken.evaluate(() => {
+    const final = [{ transcript: "मेरा phone चोरी हो गया" }];
+    final.isFinal = true;
+    window.testRecognition.onresult({ resultIndex: 0, results: [final] });
+  });
+  speechFails = true;
+  const languageReply = spoken.waitForRequest(
+    (r) => r.url().endsWith("/api/conversation") && r.method() === "POST",
+  );
+  await spoken
+    .locator("#language")
+    .getByRole("button", { name: "English" })
+    .click();
+  const languageBody = (await languageReply).postDataJSON();
+  assert.equal(languageBody.language, "english");
+  assert.equal(languageBody.turns[0].content, "मेरा phone चोरी हो गया");
+  await spoken.waitForFunction(() => window.browserSpoke.length > 0);
+  await spoken.waitForFunction(() => window.recognitions.length === 3);
+  assert.deepEqual(await spoken.evaluate(() => window.recognitions), [
+    "hi-IN",
+    "en-IN",
+    "en-IN",
+  ]);
+  assert.equal(await spoken.evaluate(() => window.browserSpoke[0][0]), "en-IN");
+  assert.equal(speechCalls.length, 2);
+  await languageContext.close();
   assert.deepEqual(errors, []);
   console.log(
     "Conversation browser checks passed: typed multi-turn chat, no upload/review UI, corrections, reload, retry, revision conflicts, resume, matter brief, mobile layout and voice lifecycle.",

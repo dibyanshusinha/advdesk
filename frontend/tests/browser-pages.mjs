@@ -1,5 +1,6 @@
 /** Browser regressions for the GitHub Pages build: no server, login, locked-down requests. */
 import { chromium, devices } from "@playwright/test";
+import { languageNote } from "../../backend/features/conversation/language.js";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile, rm } from "node:fs/promises";
@@ -69,7 +70,8 @@ try {
     ),
   );
   const outside = [];
-  const requests = [];
+  const requests = [],
+    spoken = [];
   let next = { status: 200 };
   await context.route(
     (url) => url.origin !== new URL(home).origin,
@@ -90,6 +92,14 @@ try {
       }
       if (request.method() === "OPTIONS")
         return route.fulfill({ status: 204, headers: cors });
+      if (request.url().includes("/interactions")) {
+        spoken.push(request);
+        const data = Buffer.alloc(2400).toString("base64");
+        return route.fulfill({
+          headers: { ...cors, "content-type": "text/event-stream" },
+          body: `data: ${JSON.stringify({ event_type: "step.delta", delta: { type: "audio", data } })}\n\n`,
+        });
+      }
       requests.push({
         url: request.url(),
         headers: request.headers(),
@@ -157,11 +167,18 @@ try {
   );
   assert.equal(first.headers.authorization, `Bearer ${KEY}`);
   assert.equal(first.body.model, "gemini-3.5-flash");
-  // The same prompt as the server version.
+  // The same prompt as the server version, with the chosen language.
   assert.deepEqual(first.body.messages, [
-    { role: "system", content: policy },
+    { role: "system", content: policy + languageNote("english") },
     { role: "user", content: "A bike hit my car." },
   ]);
+
+  // The natural voice goes straight from the page to Google, with its strict policy on.
+  await page.getByLabel("Play message").last().click();
+  await page.locator("#voice-state").filter({ hasText: "Your turn" }).waitFor();
+  assert.equal(spoken.length, 1);
+  assert.equal(spoken[0].headers()["x-goog-api-key"], KEY);
+  assert.match(spoken[0].postDataJSON().input[0].content[0].text, /^Reply 1\./);
 
   // Photos reach the model and survive a reload, as does the conversation.
   await page.locator("#attach-input").setInputFiles({
@@ -234,7 +251,10 @@ try {
     requests[4].headers.authorization,
     "Bearer fictional-claude-key",
   );
-  assert.equal(requests[4].body.system[0].text, policy);
+  assert.equal(
+    requests[4].body.system[0].text,
+    policy + languageNote("english"),
+  );
 
   // The matter brief is written in the page, from the transcript and its photo.
   await page.locator("#open-matter").click();

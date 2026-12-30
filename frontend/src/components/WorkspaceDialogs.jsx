@@ -3,6 +3,7 @@
  */
 import { useState } from "react";
 import { useWorkspace } from "../app/workspace-context.jsx";
+import { LanguagePicker } from "./LanguagePicker.jsx";
 import { Dialog } from "./Dialog.jsx";
 import { browserOnly } from "../shared/api.js";
 import { userText } from "../features/workspace/session.js";
@@ -24,14 +25,19 @@ export function WorkspaceDialogs() {
         onDismiss={() => a.setDialog(null)}
       >
         <h2 id="consent-title">Before you speak</h2>
+        <p>Which language will you speak?</p>
+        <LanguagePicker id="consent-language" />
         <p>
           Your browser’s speech service may send audio to its provider to turn
           it into text. Conversation text is stored on this {place} and sent to{" "}
-          {provider} for replies. Conversations are deleted after{" "}
-          {s.retentionDays} days without a new message, or when you start a new
-          conversation. Browser copies remain until you clear browser storage.
-          Provider processing and retention depend on the gateway and its
-          upstream services. You can pause at any time or type instead.
+          {provider} for replies.{" "}
+          {s.naturalVoice &&
+            "Replies are sent to Google to be read aloud in a natural voice. "}
+          Conversations are deleted after {s.retentionDays} days without a new
+          message, or when you start a new conversation. Browser copies remain
+          until you clear browser storage. Provider processing and retention
+          depend on the gateway and its upstream services. You can pause at any
+          time or type instead.
         </p>
         <div className="actions">
           <button

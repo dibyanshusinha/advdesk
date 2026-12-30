@@ -1,12 +1,22 @@
 /**
- * Coordinate browser speech recognition, capture pauses and spoken assistant replies.
+ * Coordinate browser speech recognition, capture pauses and spoken assistant replies
+ * in the chosen language. How a reply is read aloud is in speakers.js.
  * Interim speech stays provisional; completed text enters the normal workspace turn flow.
  * Stop/restart guards prevent late recognition events from sending stale or duplicate input.
  */
-import { intro } from "../workspace/session.js";
+import { languageOf } from "./languages.js";
+import {
+  allowSound,
+  canPlaySound,
+  canUseBrowserVoice,
+  speakNaturally,
+  speakWithBrowser,
+} from "./speakers.js";
 
-// Follow the browser's language; fall back to Indian English.
-const speechLanguage = () => navigator.language || "en-IN";
+// The server reads replies up to this length (SPEECH_MAX there).
+const NATURAL_MAX = 5000;
+// After a failure, such as a used-up daily limit, do not make every reply wait for it.
+const NATURAL_RETRY_MS = 10 * 60000;
 
 // Browser resources live outside render state; every callback checks session ownership.
 export function createVoiceController({ get, update, add, respond }) {
@@ -17,17 +27,23 @@ export function createVoiceController({ get, update, add, respond }) {
     listening = false;
   let pendingVoiceTurn = false,
     pendingSpeech = null,
-    generation = 0;
+    generation = 0,
+    stopSound = null,
+    naturalAfter = 0;
   const mode = (voiceMode, status) =>
     update({ voiceMode, ...(status ? { status } : {}) });
+  function silence() {
+    generation++;
+    stopSound?.();
+    stopSound = null;
+  }
   function pauseCapture() {
     active = false;
     listening = false;
     clearTimeout(restart);
     clearTimeout(turnTimer);
     recognition?.abort();
-    generation++;
-    window.speechSynthesis?.cancel();
+    silence();
     update({ listening: false, liveTranscript: "" });
   }
   function stop() {
@@ -46,50 +62,59 @@ export function createVoiceController({ get, update, add, respond }) {
     } else mode("paused", "Your turn · Speak or type");
   }
   function speak(text) {
-    const current = ++generation;
-    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+    silence();
+    const current = generation;
+    const { language } = get().preferences;
+    const mine = () => current === generation;
+    const done = () => {
+      if (!mine() || get().voiceMode !== "speaking") return;
+      // A message replayed while a reply is pending must not claim it is the user's turn.
+      if (get().busy) mode("processing", "Thinking…");
+      else if (active && !document.hidden) start();
+      else mode("paused", "Your turn · Speak or type");
+    };
+    const unavailable = (status) => {
+      if (!mine()) return;
       if (active) start();
-      else
-        mode(
-          "paused",
+      else mode("paused", status);
+    };
+    const browserVoice = (status) => {
+      if (!mine()) return;
+      if (!canUseBrowserVoice())
+        return unavailable(
           "Read the reply · Speech is unavailable in this browser",
         );
-      return;
-    }
-    window.speechSynthesis.cancel();
-    const chunks = [];
-    let remaining = text.trim();
-    while (remaining) {
-      let end = Math.min(260, remaining.length);
-      if (end < remaining.length) {
-        const space = remaining.lastIndexOf(" ", end);
-        if (space > 100) end = space;
-      }
-      chunks.push(remaining.slice(0, end));
-      remaining = remaining.slice(end).trim();
-    }
+      mode("speaking", status);
+      // Hindi script needs a Hindi voice whatever was chosen.
+      const lang = /[\u0900-\u097f]/.test(text)
+        ? "hi-IN"
+        : languageOf(language).recognition;
+      stopSound = speakWithBrowser(text, lang, {
+        done,
+        failed: () =>
+          unavailable("Speech unavailable · You can read the reply"),
+      });
+    };
+    if (
+      !get().naturalVoice ||
+      !canPlaySound() ||
+      text.length > NATURAL_MAX ||
+      Date.now() < naturalAfter
+    )
+      return browserVoice("AdvDesk is speaking");
     mode("speaking", "AdvDesk is speaking");
-    function play(index) {
-      if (current !== generation || get().voiceMode !== "speaking") return;
-      if (index >= chunks.length) {
-        // A message replayed while a reply is pending must not claim it is the user's turn.
-        if (get().busy) mode("processing", "Thinking…");
-        else if (active && !document.hidden) start();
-        else mode("paused", "Your turn · Speak or type");
-        return;
-      }
-      const utterance = new SpeechSynthesisUtterance(chunks[index]);
-      utterance.lang = speechLanguage();
-      utterance.rate = 0.95;
-      utterance.onend = () => play(index + 1);
-      utterance.onerror = () => {
-        if (current !== generation) return;
-        if (active) start();
-        else mode("paused", "Speech unavailable · You can read the reply");
-      };
-      window.speechSynthesis.speak(utterance);
-    }
-    play(0);
+    stopSound = speakNaturally(
+      { text, language },
+      {
+        done,
+        failed(heard) {
+          if (!mine()) return;
+          naturalAfter = Date.now() + NATURAL_RETRY_MS;
+          if (heard) unavailable("The voice stopped · Read the rest below");
+          else browserVoice("AdvDesk is speaking · Basic voice for now");
+        },
+      },
+    );
   }
   function start() {
     update({ page: "conversation" });
@@ -110,7 +135,7 @@ export function createVoiceController({ get, update, add, respond }) {
     }
     if (listening) return;
     recognition = new Recognition();
-    recognition.lang = speechLanguage();
+    recognition.lang = languageOf(get().preferences.language).recognition;
     recognition.continuous = true;
     recognition.interimResults = true;
     const current = recognition,
@@ -191,6 +216,7 @@ export function createVoiceController({ get, update, add, respond }) {
     speak,
     finishResponse,
     toggle() {
+      allowSound();
       if (get().voiceMode === "speaking") {
         pauseCapture();
         start();
@@ -213,23 +239,31 @@ export function createVoiceController({ get, update, add, respond }) {
         /* Consent is asked again next time if storage is unavailable. */
       }
       active = true;
-      speak(intro);
+      allowSound();
+      speak(languageOf(get().preferences.language).intro);
     },
     beginResponse() {
+      if (get().preferences.voice) allowSound();
       clearTimeout(turnTimer);
       clearTimeout(restart);
       pendingVoiceTurn = false;
       listening = false;
       recognition?.abort();
-      generation++;
-      window.speechSynthesis?.cancel();
+      silence();
       update({ listening: false, liveTranscript: "", sendAnswer: false });
     },
-    preferenceChanged() {
+    preferenceChanged(key) {
+      if (key === "language") {
+        if (!listening) return;
+        // Listen again in the new language; words already captured are still sent.
+        pauseCapture();
+        start();
+        if (pendingVoiceTurn) turnTimer = setTimeout(() => respond(), 3500);
+        return;
+      }
       if (!get().preferences.voice) {
         pendingSpeech = null;
-        generation++;
-        window.speechSynthesis?.cancel();
+        silence();
         if (get().voiceMode === "speaking") {
           if (active) start();
           else mode("paused");

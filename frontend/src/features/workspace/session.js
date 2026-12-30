@@ -1,5 +1,4 @@
 /** Browser recovery stores conversation text, photo IDs and request/revision metadata. */
-export const intro = "Hi, I'm here to help. What happened?";
 export const userText = (turns) =>
   turns.filter((turn) => turn.role === "user").map((turn) => turn.content);
 /** A turn's role, text and any photo IDs, without other fields. */
