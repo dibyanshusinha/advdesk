@@ -18,10 +18,10 @@ const MODELS = {
     },
     bytes: 125360000,
     // Voice Studio's embedding of the advocate's designed reference clip.
-    voice: { url: "advocate-english.f32", shape: [1, 118, 1024] },
+    voice: { url: "advocate-english.f32", shape: [1, 103, 1024] },
     endAbove: -4,
     temperature: 0.7,
-    gain: 1,
+    gain: 0.9,
   },
   hindi: {
     url: `${HUGGING_FACE}/saryps-labs/pocket-tts-hindi/resolve/6bff9c1e776bb90c68dd05c2467c62d1ecdf1b51/onnx`,
@@ -32,7 +32,7 @@ const MODELS = {
       decoder: "mimi_decoder_int8.onnx",
     },
     bytes: 200390809,
-    voice: { url: "advocate-hindi.f32", shape: [1, 121, 1024] },
+    voice: { url: "advocate-hindi.f32", shape: [1, 103, 1024] },
     states: "hindi-states.json",
     clauses: true,
     flatConditioning: true,
