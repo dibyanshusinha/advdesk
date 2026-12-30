@@ -9,6 +9,7 @@ import {
   addTestAdvocates,
   removeTestAdvocates,
 } from "../scripts/seed-advocates.js";
+import { maskContact } from "../../frontend/src/shared/mask.js";
 import { advocateLink } from "../../frontend/src/shared/advocate-link.js";
 import { shuffled, suggest, whoFits } from "../features/directory/matching.js";
 import { PRACTICES, yearsSince } from "../features/directory/profile.js";
@@ -384,8 +385,19 @@ test("clients can ask for a minimum number of years since enrolment", async (t) 
 });
 
 const DAY = 24 * 3_600_000;
+const proposal = {
+  approach: "Apply for bail first, then answer the notice.",
+  fee: 15000,
+  covers: "Drafting and three hearings",
+  otherCosts: "Court fees, about 500 rupees",
+  time: "2 to 4 months",
+  fair: true,
+};
 /** A client's case and the calls that act on it. */
-async function openCase({ call, page, signUp }) {
+async function openCase(
+  { call, page, signUp },
+  note = "Bail needed after an arrest today",
+) {
   const token = await signUp("client@example.test", "client");
   assert.equal(
     (
@@ -393,7 +405,7 @@ async function openCase({ call, page, signUp }) {
         token,
         body: {
           ...ranchi,
-          note: "Bail needed after an arrest today",
+          note,
           name: "Client Example",
           phone: "98765 00000",
           consent: true,
@@ -421,7 +433,7 @@ const inbox = async (call, token) =>
 
 test("contact details are exchanged only once a client chooses an advocate who accepted", async (t) => {
   const context = await setup(t);
-  const { call, verified, admin } = context;
+  const { call, clock, verified, admin } = context;
   const asha = await verified("Asha");
   const bimal = await verified("Bimal");
   const client = await openCase(context);
@@ -432,24 +444,62 @@ test("contact details are exchanged only once a client chooses an advocate who a
   const [waiting] = await inbox(call, asha);
   assert.equal(waiting.status, "waiting");
   assert.equal(waiting.note, "Bail needed after an arrest today");
-  const answer = (token, id, accept) =>
-    call("post", `/me/requests/${id}/answer`, { token, body: { accept } });
+  const answer = (token, id, sent) =>
+    call("post", `/me/requests/${id}/answer`, {
+      token,
+      body: { proposal: sent },
+    });
+  const choose = (id, at) =>
+    client.act("post", `/requests/${id}/choose`, { at });
   // Someone else's request cannot be answered.
-  assert.equal((await answer(bimal, waiting.id, true)).status, 409);
-  const early = await client.act("post", `/requests/${waiting.id}/choose`);
+  assert.equal((await answer(bimal, waiting.id, proposal)).status, 409);
+  const early = await choose(waiting.id, 0);
   assert.equal(early.status, 409);
-  assert.equal((await answer(asha, waiting.id, true)).status, 200);
+  assert.equal((await answer(asha, waiting.id, proposal)).status, 200);
 
   const private_ = /Client Example|98765|office@example|Court Road/;
   assert.doesNotMatch(JSON.stringify(await inbox(call, asha)), private_);
   assert.doesNotMatch(JSON.stringify(await client.requests()), private_);
 
-  const chosen = await client.act("post", `/requests/${waiting.id}/choose`);
+  const proposed = async () =>
+    (await client.requests()).find(({ status }) => status === "accepted");
+  const read = await proposed();
+  assert.equal(read.proposal.approach, proposal.approach);
+  assert.equal(read.proposal.fee, 15000);
+  // A proposal changed after the client read it must be read again.
+  clock.now += 1000;
+  await answer(asha, waiting.id, { ...proposal, fee: 20000 });
+  assert.equal((await choose(waiting.id, read.proposal.at)).status, 409);
+  const chosen = await choose(waiting.id, (await proposed()).proposal.at);
   assert.equal(chosen.status, 200);
+  assert.equal((await answer(asha, waiting.id, proposal)).status, 409);
+  // Choosing is not enough: the administrator sets the charge and the advocate agrees.
+  assert.doesNotMatch(JSON.stringify(chosen.body), /office@example|charge/);
+  assert.doesNotMatch(JSON.stringify(await inbox(call, asha)), private_);
+  const charge = (amount) =>
+    call("put", `/admin/requests/${waiting.id}/charge`, {
+      token: admin,
+      body: { amount },
+    });
+  const agree = (token, at) =>
+    call("post", `/me/requests/${waiting.id}/agree`, { token, body: { at } });
+  assert.equal((await agree(asha, 0)).status, 409);
+  assert.equal((await charge(900)).status, 200);
+  const asked = (await inbox(call, asha))[0].charge;
+  clock.now += 1000;
+  assert.equal((await charge(700)).status, 200);
+  // An amount changed after the advocate read it must be read again.
+  assert.equal((await agree(asha, asked.at)).status, 409);
+  const { at } = (await inbox(call, asha))[0].charge;
+  assert.equal((await agree(bimal, at)).status, 409);
+  assert.equal((await agree(asha, at)).status, 200);
+  assert.equal((await charge(5000)).status, 409);
+  const connected = await client.act("get");
+  assert.doesNotMatch(JSON.stringify(connected.body), /charge/);
   const byName = Object.fromEntries(
-    chosen.body.requests.map((request) => [request.advocate.name, request]),
+    connected.body.requests.map((request) => [request.advocate.name, request]),
   );
-  assert.equal(byName.Asha.status, "chosen");
+  assert.equal(byName.Asha.status, "connected");
   assert.equal(byName.Asha.contact.phone, details.phone);
   assert.equal(byName.Bimal.status, "closed");
   assert.equal(byName.Bimal.contact, undefined);
@@ -462,13 +512,63 @@ test("contact details are exchanged only once a client chooses an advocate who a
   // The administrator follows requests without learning who the client is.
   const seen = (await call("get", "/admin/requests", { token: admin })).body;
   assert.equal(seen.requests.length, 2);
-  assert.doesNotMatch(JSON.stringify(seen), /Client Example|98765|Bail/);
+  assert.doesNotMatch(
+    JSON.stringify(seen),
+    /Client Example|98765|[Bb]ail|hearings/,
+  );
+
+  // The client pays the amount shown, once; after that nothing can be withdrawn.
+  const pay = (fee) =>
+    client.act("post", `/requests/${waiting.id}/pay`, { fee });
+  assert.equal((await pay(15000)).status, 409);
+  assert.equal((await pay(20000)).status, 200);
+  assert.equal((await pay(20000)).status, 409);
+  const [paid] = await inbox(call, asha);
+  assert.equal(paid.payment.fee, 20000);
+  assert.equal(paid.payment.test, true);
+  const late = await client.act("post", `/requests/${waiting.id}/withdraw`);
+  assert.equal(late.status, 409);
   const refused = await call("get", "/admin/requests", { token: asha });
   assert.equal(refused.status, 403);
 
   await client.act("delete");
   assert.equal((await client.act("get")).status, 404);
   assert.deepEqual(await inbox(call, asha), []);
+});
+
+test("a client can choose again when the chosen advocate pulls out", async (t) => {
+  const context = await setup(t);
+  const { call, verified } = context;
+  const tokens = {
+    Asha: await verified("Asha"),
+    Bimal: await verified("Bimal"),
+  };
+  const client = await openCase(context);
+  const answer = async (name, sent) => {
+    const [{ id }] = await inbox(call, tokens[name]);
+    return call("post", `/me/requests/${id}/answer`, {
+      token: tokens[name],
+      body: { proposal: sent },
+    });
+  };
+  for (const name of ["Asha", "Bimal"]) {
+    await client.ask(name);
+    await answer(name, proposal);
+  }
+  const choose = async (name) => {
+    const request = (await client.requests()).find(
+      ({ advocate }) => advocate.name === name,
+    );
+    return client.act("post", `/requests/${request.id}/choose`, {
+      at: request.proposal.at,
+    });
+  };
+  assert.equal((await choose("Asha")).status, 200);
+  assert.equal((await choose("Bimal")).status, 409);
+  // A chosen proposal can be taken back but no longer changed.
+  assert.equal((await answer("Asha", proposal)).status, 409);
+  assert.equal((await answer("Asha", null)).status, 200);
+  assert.equal((await choose("Bimal")).status, 200);
 });
 
 test("a request lapses after 24 hours, and a case after 90 days", async (t) => {
@@ -482,7 +582,7 @@ test("a request lapses after 24 hours, and a case after 90 days", async (t) => {
   assert.equal((await client.requests())[0].status, "expired");
   const late = await call("post", `/me/requests/${id}/answer`, {
     token,
-    body: { accept: true },
+    body: { proposal },
   });
   assert.equal(late.status, 409);
   clock.now += 89 * DAY;
@@ -495,13 +595,23 @@ test("a request lapses after 24 hours, and a case after 90 days", async (t) => {
   );
 });
 
-test("a client waits for three advocates at a time and can withdraw", async (t) => {
+test("a client asks three advocates at a time, proposals included, and can withdraw", async (t) => {
   const context = await setup(t);
   for (const name of ["Asha", "Bimal", "Chandra", "Dev"])
     await context.verified(name);
   const client = await openCase(context);
   for (const name of ["Asha", "Bimal", "Chandra"])
     assert.equal((await client.ask(name)).status, 200);
+  assert.equal((await client.ask("Dev")).status, 409);
+  const asha = await context.call("post", "/sign-in", {
+    body: { email: "asha@example.test", role: "advocate", password: PASSWORD },
+  });
+  const { token } = asha.body;
+  const [first] = await inbox(context.call, token);
+  await context.call("post", `/me/requests/${first.id}/answer`, {
+    token,
+    body: { proposal },
+  });
   assert.equal((await client.ask("Dev")).status, 409);
   const [{ id }] = await client.requests();
   await client.act("post", `/requests/${id}/withdraw`);
@@ -516,11 +626,14 @@ test("an advocate taken down neither gets requests nor sees clients", async (t) 
   const client = await openCase(context);
   await client.ask("Asha");
   const [{ id }] = await inbox(call, token);
-  const accept = { token, body: { accept: true } };
+  const accept = { token, body: { proposal } };
   await call("post", `/me/requests/${id}/answer`, accept);
   await review("Asha", "return");
   assert.deepEqual(await inbox(call, token), []);
-  const choose = await client.act("post", `/requests/${id}/choose`);
+  const [{ proposal: sent }] = await client.requests();
+  const choose = await client.act("post", `/requests/${id}/choose`, {
+    at: sent.at,
+  });
   assert.equal(choose.status, 409);
   await review("Bimal", "return");
   assert.equal((await client.ask("Bimal")).status, 409);
@@ -539,7 +652,7 @@ test("a case needs consent and complete details", async (t) => {
   for (const change of [
     { consent: false },
     { note: " " },
-    { note: "x".repeat(501) },
+    { note: "x".repeat(1001) },
     { phone: "123" },
     { matter: "MATTER" },
   ]) {
@@ -550,6 +663,38 @@ test("a case needs consent and complete details", async (t) => {
     assert.equal(refused.status, 400);
   }
   assert.equal((await call("get", "/case", { token })).status, 404);
+});
+
+test("contact details are masked in what each side writes before the client chooses", async (t) => {
+  for (const [text, masked] of [
+    ["Call +91 98765 43210 now", "Call [hidden] now"],
+    ["Call 98765-43210 or 0651 234 5678", "Call [hidden] or [hidden]"],
+    ["Write to asha@example.test.", "Write to [hidden]"],
+    ["Pay asha@okbank, see www.asha.example/x", "Pay [hidden], see [hidden]"],
+    ["Car JH 01 AB 1234 was hit", "Car [hidden] was hit"],
+  ])
+    assert.equal(maskContact(text), masked);
+  for (const kept of [
+    "On 15-08-2026 the client paid Rs 1,50,000 under section 125",
+    "2 to 4 months, 3 hearings at 500 each",
+  ])
+    assert.equal(maskContact(kept), kept);
+  const context = await setup(t);
+  const token = await context.verified("Asha");
+  const client = await openCase(context, "Call me on 98765 00000 please");
+  await client.ask("Asha");
+  const [{ id, note }] = await inbox(context.call, token);
+  assert.equal(note, "Call me on [hidden] please");
+  const send = (changes) =>
+    context.call("post", `/me/requests/${id}/answer`, {
+      token,
+      body: { proposal: { ...proposal, ...changes } },
+    });
+  assert.equal((await send({ fair: false })).status, 400);
+  assert.equal((await send({ fee: 0 })).status, 400);
+  assert.equal((await send({ approach: "Ring 9876543210" })).status, 200);
+  const [seen] = await client.requests();
+  assert.equal(seen.proposal.approach, "Ring [hidden]");
 });
 
 test("only a client's own account opens and reads their case", async (t) => {
@@ -657,7 +802,7 @@ test("changing the password signs out other devices", async (t) => {
   assert.equal((await signIn("another good password")).status, 200);
 });
 
-test("a matter's link carries only the kind of case, the city and one line", () => {
+test("a matter's link carries only the kind of case, the city and a summary", () => {
   const read = (matter) => {
     const [page, details] = advocateLink("https://a.example/", matter).split(
       "?",
@@ -682,6 +827,11 @@ STILL TO CONFIRM
       place: "Ranchi, Jharkhand",
       note: "Help is needed with a police case at an early stage.",
     },
+  );
+  assert.equal(
+    read("ADVOCATE NEEDED\nRequest: Short.\nSummary: The client needs bail.")
+      .note,
+    "The client needs bail.",
   );
   const blank = { practice: "", place: "", note: "" };
   assert.deepEqual(read("MATTER\nWritten before this section existed"), blank);

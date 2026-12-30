@@ -7,6 +7,7 @@ import { admin, api } from "./api.js";
 import { CaseFields } from "./AdvocateList.jsx";
 import { ErrorText } from "./ErrorText.jsx";
 import { FindPage } from "./FindPage.jsx";
+import { rupees } from "./Proposal.jsx";
 import { Tabs } from "./Shell.jsx";
 import { useAction } from "./use-action.js";
 
@@ -123,10 +124,11 @@ export function AdminPage({ options }) {
 const REQUEST_STATUS = {
   waiting: "Waiting",
   expired: "No answer",
-  accepted: "Accepted",
+  accepted: "Proposal sent",
   declined: "Declined",
   withdrawn: "Withdrawn",
   chosen: "Chosen by the client",
+  connected: "Connected",
   closed: "Client chose another",
 };
 
@@ -144,6 +146,9 @@ function Requests() {
       <h1>Requests to advocates</h1>
       <p className="note">
         The latest 200. A client&apos;s name, phone and note are not shown here.
+        When a client chooses an advocate, set what AdvDesk charges that
+        advocate for the case. They see the client only after they agree. This
+        is a test: get legal advice before charging real advocates.
       </p>
       <ErrorText error={failure} />
       <div className="card scroll">
@@ -156,6 +161,8 @@ function Requests() {
                 <th>Case</th>
                 <th>Advocate</th>
                 <th>Status</th>
+                <th>Fee</th>
+                <th>AdvDesk&apos;s amount</th>
               </tr>
             </thead>
             <tbody>
@@ -168,6 +175,13 @@ function Requests() {
                   </td>
                   <td>{request.advocate}</td>
                   <td>{REQUEST_STATUS[request.status]}</td>
+                  <td>
+                    {request.fee && rupees(request.fee)}
+                    {request.payment && <small>Paid (test)</small>}
+                  </td>
+                  <td>
+                    <ChargeCell request={request} setRequests={setRequests} />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -175,6 +189,43 @@ function Requests() {
         )}
       </div>
     </section>
+  );
+}
+
+/** What AdvDesk asks the advocate for this case; fixed once they agree. */
+function ChargeCell({ request, setRequests }) {
+  const { charge } = request;
+  const [amount, setAmount] = useState(charge ? String(charge.amount) : "");
+  const { busy, error, run } = useAction();
+  if (request.status !== "chosen")
+    return charge ? (
+      <>
+        {rupees(charge.amount)}
+        <small>{charge.agreedAt ? "Agreed" : "Not agreed"}</small>
+      </>
+    ) : null;
+  const save = run(async () => {
+    const result = await admin.api(`/admin/requests/${request.id}/charge`, {
+      method: "PUT",
+      body: { amount: Number(amount) },
+    });
+    setRequests(result.requests);
+  });
+  return (
+    <form className="charge-form" onSubmit={save}>
+      <input
+        type="number"
+        min="0"
+        step="1"
+        required
+        aria-label={`Amount for ${request.advocate}, in rupees`}
+        value={amount}
+        onChange={(event) => setAmount(event.target.value)}
+      />
+      <button disabled={busy}>{charge ? "Change" : "Set"}</button>
+      {charge && <small>Waiting for the advocate to agree</small>}
+      <ErrorText error={error} />
+    </form>
   );
 }
 

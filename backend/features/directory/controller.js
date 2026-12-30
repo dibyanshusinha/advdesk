@@ -9,6 +9,7 @@ import express from "express";
 import { z } from "zod";
 import { MAX_NOTE, createClientCase, recordId } from "./client-case.js";
 import { parse } from "./parse.js";
+import { proposalSchema } from "./proposal.js";
 import { createSignIn } from "./sign-in.js";
 import { createRateLimit } from "./rate-limit.js";
 import { shuffled, suggest, whoFits } from "./matching.js";
@@ -81,6 +82,13 @@ const boostSchema = z.strictObject({
   days: z.union(BOOST_DAYS.map((days) => z.literal(days))),
   note: z.string().trim().min(5, "Write why, for your own record.").max(1000),
 });
+const chargeSchema = z.strictObject({
+  amount: z
+    .number({ error: "Enter the amount in rupees." })
+    .int("Enter whole rupees.")
+    .min(0)
+    .max(10_000_000, "Enter a smaller amount."),
+});
 const reviewSchema = z.strictObject({
   decision: z.enum(["verify", "return"]),
   version: z.number().int(),
@@ -91,7 +99,10 @@ const reviewSchema = z.strictObject({
     .max(1000),
 });
 
-export function createDirectoryController(store, { adminKey, now, clientOf }) {
+export function createDirectoryController(
+  store,
+  { adminKey, now, clientOf, testMoney },
+) {
   const router = express.Router();
   const sessions = createSignIn(store, { adminKey, now });
   const signInsPerClient = createRateLimit({ limit: 20, windowMs: HOUR, now });
@@ -155,6 +166,8 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
       maxCities: MAX_CITIES,
       years: YEARS,
       maxNote: MAX_NOTE,
+
+      testMoney,
     }),
   );
 
@@ -233,13 +246,28 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
     }),
   );
   router.post("/me/requests/:id/answer", advocate, async (req, res) => {
-    const body = parse(z.strictObject({ accept: z.boolean() }), req, res);
+    // Null declines.
+    const answerSchema = z.strictObject({
+      proposal: proposalSchema.nullable(),
+    });
+    const body = parse(answerSchema, req, res);
     if (!body) return;
     const { id } = req.account;
-    if (!(await store.cases.answer(id, req.recordId, body.accept, now())))
+    if (!(await store.cases.answer(id, req.recordId, body.proposal, now())))
       return res
         .status(409)
         .json({ error: "This request can no longer be answered." });
+    res.json({ requests: await store.cases.forAdvocate(id, now()) });
+  });
+  router.post("/me/requests/:id/agree", advocate, async (req, res) => {
+    const body = parse(z.strictObject({ at: z.number() }), req, res);
+    if (!body) return;
+    const { id } = req.account;
+    const agreed = { at: body.at, now: now() };
+    if (!(await store.cases.agreeCharge(id, req.recordId, agreed)))
+      return res
+        .status(409)
+        .json({ error: "AdvDesk's amount changed, or this request ended." });
     res.json({ requests: await store.cases.forAdvocate(id, now()) });
   });
   router.delete("/me", anyone, async (req, res) => {
@@ -250,7 +278,9 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
   router.use(
     "/case",
     client,
-    createClientCase(store, { now, caseSchema, card }),
+    createClientCase(store, {
+      ...{ now, caseSchema, card, testMoney },
+    }),
   );
   router.post("/search", async (req, res) => {
     const body = parse(searchSchema, req, res);
@@ -297,6 +327,19 @@ export function createDirectoryController(store, { adminKey, now, clientOf }) {
   router.get("/admin/requests", admin, async (_req, res) =>
     res.json({ requests: await store.cases.latest(now()) }),
   );
+  // Only a test: see "AdvDesk's charge" in docs/architecture/advocate-directory.md.
+  router.put("/admin/requests/:id/charge", admin, async (req, res) => {
+    const body = parse(chargeSchema, req, res);
+    if (!body) return;
+    if (
+      !testMoney ||
+      !(await store.cases.setCharge(req.recordId, body.amount, now()))
+    )
+      return res
+        .status(409)
+        .json({ error: "The amount for this request cannot be set now." });
+    res.json({ requests: await store.cases.latest(now()) });
+  });
   router.get("/admin/profiles", admin, async (_req, res) =>
     res.json({ profiles: await store.profiles() }),
   );

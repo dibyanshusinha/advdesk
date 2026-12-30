@@ -3,13 +3,16 @@
  * the client typed to send a request: never a conversation or a matter. A client has one
  * case at a time. It is deleted when they end it or delete their account, or after KEEP_MS.
  *
- * A request goes from waiting to accepted or declined by the advocate, or withdrawn by
- * the client. The client then chooses one accepted request, which closes the others.
+ * A request goes from waiting to accepted, with the advocate's proposal, or declined, or
+ * withdrawn by the client. The client then chooses one proposal. The administrator sets
+ * AdvDesk's charge to the advocate for that case, and once the advocate agrees the two are
+ * connected: they see each other's details and the other requests close. Amounts are in
+ * whole rupees.
  */
 const DAY = 24 * 60 * 60_000;
 export const ANSWER_MS = DAY;
 const KEEP_MS = 90 * DAY;
-export const MAX_WAITING = 3;
+export const MAX_OPEN = 3;
 export const MAX_REQUESTS = 10;
 
 const TABLES = [
@@ -27,6 +30,12 @@ const TABLES = [
      status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN
        ('waiting', 'accepted', 'declined', 'withdrawn', 'chosen', 'closed')),
      requested DOUBLE PRECISION NOT NULL, UNIQUE (case_id, account_id))`,
+  `ALTER TABLE requests ADD COLUMN IF NOT EXISTS proposal JSONB`,
+  `ALTER TABLE requests ADD COLUMN IF NOT EXISTS payment JSONB`,
+  `ALTER TABLE requests ADD COLUMN IF NOT EXISTS charge JSONB`,
+  `ALTER TABLE requests DROP CONSTRAINT IF EXISTS requests_status_check`,
+  `ALTER TABLE requests ADD CONSTRAINT requests_status_check CHECK (status IN
+     ('waiting', 'accepted', 'declined', 'withdrawn', 'chosen', 'connected', 'closed'))`,
 ];
 
 const read = (row, now) => ({
@@ -37,6 +46,9 @@ const read = (row, now) => ({
       : row.status,
   requestedAt: row.requested,
   answerBy: row.requested + ANSWER_MS,
+  proposal: row.proposal || undefined,
+  payment: row.payment || undefined,
+  charge: row.charge || undefined,
 });
 
 export async function createCaseStore({ query, transaction }) {
@@ -52,6 +64,11 @@ export async function createCaseStore({ query, transaction }) {
       );
       return found && work(query, found);
     });
+  const closeOthers = (query, caseId) =>
+    query(
+      "UPDATE requests SET status = 'closed' WHERE case_id = $1 AND status IN ('waiting', 'accepted')",
+      [caseId],
+    );
   return {
     /** False if the client already has a case. */
     async create({ clientId, practice, place, note, name, phone, now }) {
@@ -89,7 +106,7 @@ export async function createCaseStore({ query, transaction }) {
     async delete(clientId) {
       await query("DELETE FROM cases WHERE client_id = $1", [clientId]);
     },
-    /** "sent", or why not: "chosen", "waiting", "limit" or "repeated". */
+    /** "sent", or why not: "chosen", "open", "limit" or "repeated". */
     request(clientId, advocateId, now) {
       return withCase(clientId, async (query, { id }) => {
         const sent = (
@@ -97,11 +114,11 @@ export async function createCaseStore({ query, transaction }) {
         ).map((row) => ({ ...read(row, now), advocateId: row.account_id }));
         const count = (status) =>
           sent.filter((request) => request.status === status).length;
-        if (count("chosen")) return "chosen";
+        if (count("chosen") + count("connected")) return "chosen";
         if (sent.some((request) => request.advocateId === advocateId))
           return "repeated";
         if (sent.length >= MAX_REQUESTS) return "limit";
-        if (count("waiting") >= MAX_WAITING) return "waiting";
+        if (count("waiting") + count("accepted") >= MAX_OPEN) return "open";
         await query(
           "INSERT INTO requests (case_id, account_id, requested) VALUES ($1, $2, $3)",
           [id, advocateId, now],
@@ -109,28 +126,65 @@ export async function createCaseStore({ query, transaction }) {
         return "sent";
       });
     },
-    /** Pick one advocate who accepted. False if that is not possible any more. */
-    choose(clientId, requestId) {
+    /**
+     * Agree to one proposal, as the client read it (`at` is when it was sent). With
+     * `connect` there is no charge to agree first. False if it is not possible any more,
+     * also when the advocate has changed the proposal since.
+     */
+    choose(clientId, requestId, { at, connect }) {
       return withCase(clientId, async (query, { id }) => {
         const chosen = await query(
-          `UPDATE requests SET status = 'chosen' FROM profiles
+          `UPDATE requests SET status = $4 FROM profiles
            WHERE id = $1 AND case_id = $2 AND requests.status = 'accepted'
+             AND (proposal->>'at')::float8 = $3
+             AND NOT EXISTS (SELECT 1 FROM requests other
+               WHERE other.case_id = $2 AND other.status IN ('chosen', 'connected'))
              AND profiles.account_id = requests.account_id AND profiles.status = 'verified'
            RETURNING id`,
-          [requestId, id],
+          [requestId, id, at, connect ? "connected" : "chosen"],
         );
-        if (!chosen.length) return false;
-        await query(
-          "UPDATE requests SET status = 'closed' WHERE case_id = $1 AND status IN ('waiting', 'accepted')",
-          [id],
-        );
-        return true;
+        if (chosen.length && connect) await closeOthers(query, id);
+        return chosen.length > 0;
       });
     },
+    /** What AdvDesk asks the chosen advocate for. A new amount replaces the last one. */
+    async setCharge(requestId, amount, now) {
+      const rows = await query(
+        "UPDATE requests SET charge = $1 WHERE id = $2 AND status = 'chosen' RETURNING id",
+        [JSON.stringify({ amount, at: now }), requestId],
+      );
+      return rows.length > 0;
+    },
+    /** The advocate agrees to the charge they read (`at`), which connects the two. */
+    agreeCharge(accountId, requestId, { at, now }) {
+      return transaction(async (query) => {
+        const [agreed] = await query(
+          `UPDATE requests SET status = 'connected', charge = charge || jsonb_build_object('agreedAt', $4::float8)
+           FROM profiles WHERE id = $1 AND requests.account_id = $2 AND requests.status = 'chosen'
+             AND (charge->>'at')::float8 = $3
+             AND profiles.account_id = $2 AND profiles.status = 'verified'
+           RETURNING case_id`,
+          [requestId, accountId, at, now],
+        );
+        if (agreed) await closeOthers(query, agreed.case_id);
+        return !!agreed;
+      });
+    },
+    /** Record what was paid for the chosen request. False if it is paid or not chosen. */
+    pay(clientId, requestId, payment) {
+      return withCase(clientId, async (query, { id }) => {
+        const rows = await query(
+          "UPDATE requests SET payment = $1 WHERE id = $2 AND case_id = $3 AND status = 'connected' AND payment IS NULL RETURNING id",
+          [JSON.stringify(payment), requestId, id],
+        );
+        return rows.length > 0;
+      });
+    },
+    /** A paid request cannot be withdrawn. */
     withdraw(clientId, requestId) {
       return withCase(clientId, async (query, { id }) => {
         const rows = await query(
-          "UPDATE requests SET status = 'withdrawn' WHERE id = $1 AND case_id = $2 AND status IN ('waiting', 'accepted', 'chosen') RETURNING id",
+          "UPDATE requests SET status = 'withdrawn' WHERE id = $1 AND case_id = $2 AND status IN ('waiting', 'accepted', 'chosen', 'connected') AND payment IS NULL RETURNING id",
           [requestId, id],
         );
         return rows.length > 0;
@@ -151,24 +205,28 @@ export async function createCaseStore({ query, transaction }) {
         place: row.place,
         note: row.note,
         client:
-          row.status === "chosen"
+          row.status === "connected"
             ? { name: row.name, phone: row.phone }
             : undefined,
       }));
     },
-    /** Accept or decline in time; an accepted request can still be declined until chosen. */
-    async answer(accountId, requestId, accept, now) {
+    /**
+     * Send a proposal in time, or decline (no proposal). Until the client chooses, a
+     * proposal can still be changed; it can be taken back until they are connected.
+     */
+    async answer(accountId, requestId, proposal, now) {
       const rows = await query(
-        `UPDATE requests SET status = $1 FROM profiles
+        `UPDATE requests SET status = $1, proposal = COALESCE($5::jsonb, proposal) FROM profiles
          WHERE id = $2 AND requests.account_id = $3 AND profiles.account_id = $3 AND profiles.status = 'verified'
-           AND ((requests.status = 'waiting' AND requested > $4) OR (requests.status = 'accepted' AND $5))
+           AND ((requests.status = 'waiting' AND requested > $4) OR requests.status = 'accepted'
+             OR (requests.status = 'chosen' AND $5::jsonb IS NULL))
          RETURNING id`,
         [
-          accept ? "accepted" : "declined",
+          proposal ? "accepted" : "declined",
           requestId,
           accountId,
           now - ANSWER_MS,
-          !accept,
+          proposal ? JSON.stringify({ ...proposal, at: now }) : null,
         ],
       );
       return rows.length > 0;
@@ -178,10 +236,13 @@ export async function createCaseStore({ query, transaction }) {
       const rows = await query(
         `SELECT requests.*, practice, place, data->>'name' AS advocate FROM requests
          JOIN cases ON cases.id = case_id JOIN profiles USING (account_id)
-         ORDER BY requests.id DESC LIMIT 200`,
+         ORDER BY requests.status = 'chosen' DESC, requests.id DESC LIMIT 200`,
       );
       return rows.map((row) => ({
         ...read(row, now),
+        // What was written to the client stays between the two of them.
+        proposal: undefined,
+        fee: row.proposal?.fee,
         practice: row.practice,
         place: row.place,
         advocate: row.advocate,

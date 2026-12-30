@@ -3,6 +3,7 @@
  * where a client first needs an account, so it is part of the same form.
  */
 import { useState } from "react";
+import { maskContact } from "../../src/shared/mask.js";
 import { client } from "./api.js";
 import { ErrorText } from "./ErrorText.jsx";
 import { LoginFields, enter } from "./SignIn.jsx";
@@ -57,18 +58,26 @@ export function RequestForm({
       </button>
       <h1>Request {advocate.name}</h1>
       <p className="note">
-        They have 24 hours to accept or decline. You decide after that.
+        They have 24 hours to send you a private proposal with their fee and
+        time, or decline. You can ask up to 3 advocates and compare.
       </p>
       <form className="card" onSubmit={submit}>
         <label>
           What the advocate sees first
-          <textarea rows="4" maxLength={options.maxNote} {...field("note")} />
+          <textarea rows="7" maxLength={options.maxNote} {...field("note")} />
           <small>
             Together with &ldquo;{advocate.search.practice}, near{" "}
-            {advocate.search.place}&rdquo;. Keep it to one or two lines. Leave
-            out names and anything that could be used against you.
+            {advocate.search.place}&rdquo;. This summary comes from your matter.
+            Change anything you like, and leave out names and anything that
+            could be used against you.
           </small>
         </label>
+        {maskContact(draft.note) !== draft.note && (
+          <p className="masked" id="masked-note">
+            We hide contact details. The advocate will see:{" "}
+            {maskContact(draft.note)}
+          </p>
+        )}
         <label>
           Your name
           <input autoComplete="name" {...field("name")} />

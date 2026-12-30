@@ -1,7 +1,8 @@
-/** The client's requests: wait for answers, choose one advocate, then get in touch. */
+/** The client's requests: wait for proposals, compare them, agree to one, then pay. */
 import { client } from "./api.js";
 import { AdvocateFacts, ContactLinks } from "./Advocate.jsx";
 import { ErrorText } from "./ErrorText.jsx";
+import { ProposalDetails, rupees } from "./Proposal.jsx";
 import { useAction } from "./use-action.js";
 
 const time = (at) =>
@@ -12,24 +13,37 @@ const time = (at) =>
 const STATUS = {
   waiting: ({ answerBy }) => `Waiting for an answer until ${time(answerBy)}.`,
   expired: () => "No answer within 24 hours. You can ask someone else.",
-  accepted: () => "Can take your case.",
+  accepted: () => "Sent you a proposal.",
   declined: () => "Cannot take your case.",
   withdrawn: () => "You withdrew this request.",
   closed: () => "Closed, because you chose another advocate.",
-  chosen: () => "You chose this advocate.",
+  chosen: () =>
+    "You chose this advocate. Waiting for them to confirm, then you see each other's details.",
+  connected: () => "You are connected with this advocate.",
 };
-const OPEN = ["waiting", "accepted", "chosen"];
+const OPEN = ["waiting", "accepted", "chosen", "connected"];
 
-export function MyRequests({ mine, setMine, end, busy: ending }) {
+export function MyRequests({ mine, setMine, end, busy: ending, options }) {
   const { busy, error, run } = useAction();
-  const change = (request, action) =>
-    run(async () =>
-      setMine(
-        await client.api(`/case/requests/${request.id}/${action}`, {
-          method: "POST",
-        }),
-      ),
-    );
+  const change = (request, action, body) =>
+    run(async () => {
+      try {
+        setMine(
+          await client.api(`/case/requests/${request.id}/${action}`, {
+            method: "POST",
+            body,
+          }),
+        );
+      } catch (problem) {
+        // Show the proposal or amount as it is now, with the reason.
+        if (problem.status === 409) setMine(await client.api("/case"));
+        throw problem;
+      }
+    });
+  const chosen = mine.requests.some(({ status }) =>
+    ["chosen", "connected"].includes(status),
+  );
+  const proposals = mine.requests.filter(({ status }) => status === "accepted");
   return (
     <section id="my-requests">
       <h1>My requests</h1>
@@ -39,10 +53,55 @@ export function MyRequests({ mine, setMine, end, busy: ending }) {
       </p>
       <ErrorText error={error} />
       {!mine.requests.length && <p className="card">No requests yet.</p>}
+      {proposals.length > 1 && (
+        <section className="card scroll" id="compare">
+          <h2>Compare proposals</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Advocate</th>
+                <th>Fee</th>
+                <th>Other costs</th>
+                <th>Likely time</th>
+              </tr>
+            </thead>
+            <tbody>
+              {proposals.map(({ id, advocate, proposal }) => (
+                <tr key={id}>
+                  <td>{advocate.name}</td>
+                  <td>{rupees(proposal.fee)}</td>
+                  <td>{proposal.otherCosts}</td>
+                  <td>{proposal.time}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="note">
+            Newest request first. A lower fee may cover less work, so read each
+            proposal in full.
+          </p>
+        </section>
+      )}
       {mine.requests.map((request) => (
         <article className="card" key={request.id} data-status={request.status}>
           <p className="status">{STATUS[request.status](request)}</p>
           <AdvocateFacts advocate={request.advocate} />
+          {["accepted", "chosen", "connected"].includes(request.status) &&
+            request.proposal && (
+              <>
+                <ProposalDetails proposal={request.proposal} />
+              </>
+            )}
+          {request.status === "connected" && (
+            <Payment
+              request={request}
+              busy={busy}
+              open={options.testMoney}
+              pay={change(request, "pay", {
+                fee: request.proposal.fee,
+              })}
+            />
+          )}
           {request.contact && (
             <>
               <ContactLinks contact={request.contact} />
@@ -63,18 +122,20 @@ export function MyRequests({ mine, setMine, end, busy: ending }) {
             </p>
           )}
           <div className="actions">
-            {request.status === "accepted" && request.verified && (
+            {request.status === "accepted" && request.verified && !chosen && (
               <button
                 className="primary"
                 disabled={busy}
-                onClick={change(request, "choose")}
+                onClick={change(request, "choose", {
+                  at: request.proposal.at,
+                })}
               >
-                Choose this advocate
+                Agree and choose this advocate
               </button>
             )}
-            {OPEN.includes(request.status) && (
+            {OPEN.includes(request.status) && !request.payment && (
               <button disabled={busy} onClick={change(request, "withdraw")}>
-                {request.status === "chosen"
+                {["chosen", "connected"].includes(request.status)
                   ? "I changed my mind"
                   : "Withdraw request"}
               </button>
@@ -82,8 +143,10 @@ export function MyRequests({ mine, setMine, end, busy: ending }) {
           </div>
           {request.status === "accepted" && (
             <p className="note">
-              Choosing shares your name and phone number with them, shows you
-              theirs, and closes your other requests.
+              Once you choose and the advocate confirms, you see each
+              other&apos;s contact details and your other requests close. You
+              pay only the advocate&apos;s fee, after you can speak to them.
+              AdvDesk may charge the advocate for the case.
             </p>
           )}
         </article>
@@ -99,5 +162,26 @@ export function MyRequests({ mine, setMine, end, busy: ending }) {
         </button>
       </details>
     </section>
+  );
+}
+
+/** No payment company is connected yet, so this only shows how paying will work. */
+function Payment({ request, busy, open, pay }) {
+  if (request.payment)
+    return (
+      <p className="status paid">
+        Paid {rupees(request.payment.fee)} on {time(request.payment.paidAt)}.
+        {request.payment.test && " This was a test: no money moved."}
+      </p>
+    );
+  if (!open)
+    return <p className="note">Online payment is not open on AdvDesk yet.</p>;
+  return (
+    <div className="pay">
+      <button className="primary" disabled={busy} onClick={pay}>
+        Pay {rupees(request.proposal.fee)} (test)
+      </button>
+      <p className="note">Test payment. No money moves and no card is asked.</p>
+    </div>
   );
 }

@@ -86,16 +86,16 @@ export function AdvocateProfile({ advocate: a, actions, back }) {
             <section className="card">
               <h2>How it works</h2>
               <ol className="tips">
-                <li>Send a request with a short note about your case.</li>
-                <li>The advocate accepts or declines within 24 hours.</li>
+                <li>Send a request with an anonymous summary of your case.</li>
                 <li>
-                  Choose one who accepted. Then you see each other&apos;s
-                  contact details.
+                  Within 24 hours the advocate sends a private proposal, with
+                  their fee and time, or declines.
+                </li>
+                <li>
+                  Choose one proposal. Once the advocate confirms, you see each
+                  other&apos;s contact details.
                 </li>
               </ol>
-              <p className="note">
-                Ask about the fees before you agree to anything.
-              </p>
             </section>
           </div>
         </div>
@@ -139,8 +139,9 @@ export const AdvocateFacts = ({ advocate: a }) => (
 );
 
 const REQUESTED = {
-  accepted: "Can take your case",
+  accepted: "Sent a proposal",
   chosen: "You chose them",
+  connected: "Connected",
   declined: "Cannot take it",
   expired: "Did not answer",
 };

@@ -50,11 +50,12 @@ POINTS FOR THE ADVOCATE
 Likely charges or claims, what helps the client, what hurts, any settlement possibility, and any deadline or procedural point worth checking.
 
 ADVOCATE NEEDED
-Exactly these four lines, so that the client can be shown advocates who fit:
+Exactly these five lines, so that the client can be shown advocates who fit:
 Practice: the closest one of Criminal defence, Motor accident claims, Domestic violence, Family and divorce, Property and civil, Rent and tenancy, Cheque bounce and recovery, Consumer complaint, Job and labour, Cyber crime, Tax, Company and commercial, Government and writ matters
 City: the city or district whose court is likely to hear it first, or Not known
 State: the full name of the Indian state, or Not known
 Request: one neutral sentence asking for an advocate's help, saying the kind of problem and its stage. Give no names, no phone numbers, no admission and nothing that could hurt the client, because it goes to advocates before one is chosen.
+Summary: an anonymous summary on one line, in three to five short sentences and under 900 characters, that lets an advocate estimate the work, the fee and the time. Say the kind of case, its stage, what papers exist and what help is wanted. The rules for the Request line apply here too: also leave out addresses, vehicle and case numbers, exact dates and anything that would let someone recognise the people. Say "the client" and "the other side". Leave out any fact that could be used against the client; the advocate gets those later, from the full brief.
 
 STILL TO CONFIRM
 Missing facts, unclear points and contradictions, most important first, written as questions the advocate can ask.

@@ -111,7 +111,13 @@ export function CasePage({ options }) {
           End it and go on with this matter
         </button>
         <ErrorText error={error} />
-        <MyRequests mine={mine} setMine={setMine} end={end} busy={busy} />
+        <MyRequests
+          mine={mine}
+          setMine={setMine}
+          end={end}
+          busy={busy}
+          options={options}
+        />
       </div>
     );
   if (asking)
@@ -150,7 +156,13 @@ export function CasePage({ options }) {
       <ErrorText error={error} />
       {mine && (
         <div hidden={tab !== "requests"}>
-          <MyRequests mine={mine} setMine={setMine} end={end} busy={busy} />
+          <MyRequests
+            mine={mine}
+            setMine={setMine}
+            end={end}
+            busy={busy}
+            options={options}
+          />
           {account}
         </div>
       )}

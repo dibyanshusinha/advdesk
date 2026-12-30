@@ -86,8 +86,9 @@ export function MatterPage() {
                   <h2>Need an advocate?</h2>
                   <p className="note">
                     See the advocates near you who take this kind of case, and
-                    send them a request. Your matter is not sent; you share it
-                    with the one you choose.
+                    ask up to 3 for a private proposal. They see only an
+                    anonymous summary, which you check first. Your matter is not
+                    sent.
                   </p>
                   <a
                     className="btn primary"

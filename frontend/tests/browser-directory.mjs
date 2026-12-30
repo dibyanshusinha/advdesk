@@ -77,7 +77,7 @@ try {
   const fromMatter = (place) =>
     advocateLink(
       home,
-      `ADVOCATE NEEDED\nPractice: Criminal defence\nCity: ${place}\nState: Jharkhand\nRequest: Help is needed with a police case.\n`,
+      `ADVOCATE NEEDED\nPractice: Criminal defence\nCity: ${place}\nState: Jharkhand\nRequest: Help is needed with a police case.\nSummary: The client needs help with a police case at an early stage.\n`,
     );
   await client.goto(fromMatter("Khunti"));
   await client.getByText("No verified advocate").waitFor();
@@ -128,8 +128,11 @@ try {
   await client.getByRole("button", { name: "Send request" }).click();
   assert.equal(
     await client.getByLabel("What the advocate sees first").inputValue(),
-    "Help is needed with a police case.",
+    "The client needs help with a police case at an early stage.",
   );
+  const summary = client.getByLabel("What the advocate sees first");
+  await summary.fill(`${await summary.inputValue()} Call 98000 11111.`);
+  await client.getByText("early stage. Call [hidden].").waitFor();
   await client.getByLabel(/^Your name/).fill("Client Example");
   await client.getByLabel("Your phone number").fill("98000 11111");
   // The first request is where a client makes an account.
@@ -141,14 +144,25 @@ try {
   await client.getByText("Waiting for an answer until").waitFor();
 
   await advocate.reload();
-  await advocate.getByText("Help is needed with a police case.").waitFor();
+  await advocate.getByText("early stage. Call [hidden].").waitFor();
   assert.equal(await advocate.getByText("Client Example").count(), 0);
   await shoot(advocate, "9-advocate-requests");
-  await advocate.getByRole("button", { name: "Accept" }).click();
-  await advocate.getByText("You accepted.").waitFor();
+  await advocate.getByRole("button", { name: "Write a proposal" }).click();
+  await fill(
+    "How you would handle it",
+    "Apply for bail first, then answer the notice.",
+  );
+  await fill("Your fee, in rupees", "15000");
+  await fill("What your fee covers", "Drafting and three hearings");
+  await fill("Other costs", "Court fees");
+  await fill("How long it may take", "2 to 4 months");
+  await advocate.getByLabel(/does not depend on the result/).check();
+  await shoot(advocate, "9b-proposal");
+  await advocate.getByRole("button", { name: "Send proposal" }).click();
+  await advocate.getByText("Proposal sent.").waitFor();
   await client.reload();
   await client.getByRole("button", { name: /My requests/ }).click();
-  await client.getByRole("button", { name: "Choose this advocate" }).waitFor();
+  await client.getByRole("button", { name: /choose this advocate/ }).waitFor();
   // The same requests are there on another device, after logging in.
   const phone = await open();
   await phone.goto(`${home}#requests`);
@@ -156,15 +170,36 @@ try {
   await phone.getByLabel("Password").fill("correct horse battery");
   await shoot(phone, "10a-client-log-in");
   await phone.getByRole("button", { name: "Log in" }).click();
-  await phone.getByRole("button", { name: "Choose this advocate" }).waitFor();
+  await phone.getByRole("button", { name: /choose this advocate/ }).waitFor();
   await shoot(client, "10-accepted");
-  await client.getByRole("button", { name: "Choose this advocate" }).click();
+  await client.getByRole("button", { name: /choose this advocate/ }).click();
+  await client.getByText("Waiting for them to confirm").waitFor();
+  await advocate.reload();
+  await advocate.getByText("AdvDesk is setting its amount").waitFor();
+  assert.equal(await advocate.getByText("Client Example").count(), 0);
+  await tab("Requests");
+  await admin.getByLabel("Amount for Asha Example, in rupees").fill("700");
+  await shoot(admin, "10b-admin-amount");
+  await admin.getByRole("button", { name: "Set", exact: true }).click();
+  await admin.getByText("Waiting for the advocate to agree").waitFor();
+  await advocate.reload();
+  await advocate.getByText("₹700").waitFor();
+  await shoot(advocate, "10c-advocate-amount");
+  await advocate.getByRole("button", { name: /Agree and see/ }).click();
+  await advocate.getByText("Client Example").waitFor();
+  await client.reload();
+  await client.getByRole("button", { name: /My requests/ }).click();
   await client.getByRole("link", { name: "+91 98765 43210" }).waitFor();
+  await client.getByRole("button", { name: "Pay ₹15,000 (test)" }).click();
+  await client.getByText("Paid ₹15,000").waitFor();
   await shoot(client, "11-chosen");
   await advocate.reload();
   await advocate.getByText("Client Example").waitFor();
+  await advocate.getByText("paid your fee of ₹15,000").waitFor();
+  await shoot(advocate, "11b-advocate-paid");
+  await admin.reload();
   await tab("Requests");
-  await admin.getByText("Chosen by the client").waitFor();
+  await admin.getByText("Connected").waitFor();
   await shoot(admin, "12-admin-requests");
 
   await client.getByText("End this case").click();
@@ -186,7 +221,7 @@ try {
   await advocate.getByLabel("Your email").waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "Advocate directory browser checks passed: signup, approval, a matter's list, requests, choosing, admin search, settings, deletion and phone layout.",
+    "Advocate directory browser checks passed: signup, approval, a matter's list, requests, proposals, choosing, the amount for AdvDesk, test payment, admin search, settings, deletion and phone layout.",
   );
 } finally {
   await browser?.close();

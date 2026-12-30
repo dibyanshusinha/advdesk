@@ -508,7 +508,8 @@ a.button {
   font-weight: 600;
 }
 [data-status="accepted"] > .status,
-[data-status="chosen"] > .status {
+[data-status="chosen"] > .status,
+[data-status="connected"] > .status {
   color: var(--green);
 }
 .facts {
@@ -529,4 +530,42 @@ a.button {
 }
 .sign-out {
   margin-top: 28px;
+}
+
+/* Proposals and payment */
+.proposal-form,
+.pay {
+  margin: 14px 0;
+}
+.approach {
+  white-space: pre-line;
+}
+.paid {
+  color: var(--green);
+}
+.masked {
+  padding: 10px 12px;
+  font-size: 14px;
+  background: #fdf6e7;
+  border-radius: 8px;
+}
+.charge {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  background: var(--pale);
+  border-radius: 8px;
+}
+.charge p {
+  margin: 0 0 10px;
+}
+.charge-form {
+  display: grid;
+  grid-template-columns: 110px auto;
+  gap: 6px;
+  align-items: center;
+  min-width: 200px;
+}
+.charge-form small,
+.charge-form p {
+  grid-column: 1 / -1;
 }

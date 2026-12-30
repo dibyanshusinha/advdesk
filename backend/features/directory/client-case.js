@@ -3,34 +3,35 @@
  * they can see the answers on any device. The first request opens their case. The server
  * learns only what the client typed in the request form. An advocate sees the kind of
  * case, the city and the note; name and phone numbers are exchanged once the client
- * chooses that advocate.
+ * chooses that advocate and the advocate agrees to AdvDesk's charge.
  */
 import express from "express";
 import { z } from "zod";
-import { MAX_REQUESTS, MAX_WAITING } from "../../../db/case-requests.js";
+import { MAX_OPEN, MAX_REQUESTS } from "../../../db/case-requests.js";
+import { maskContact } from "../../../frontend/src/shared/mask.js";
 import { whoFits } from "./matching.js";
 import { parse } from "./parse.js";
 import { contactDetails, line, phoneNumber } from "./profile.js";
 import { createRateLimit } from "./rate-limit.js";
 
 const HOUR = 3_600_000;
-export const MAX_NOTE = 500;
+export const MAX_NOTE = 1000;
 const REFUSED = {
   chosen: "You have already chosen an advocate for this case.",
   repeated: "You have already asked this advocate.",
   limit: `You can ask at most ${MAX_REQUESTS} advocates about one case.`,
-  waiting: `You can wait for ${MAX_WAITING} replies at a time. Withdraw one, or wait for an answer.`,
+  open: `You can ask ${MAX_OPEN} advocates at a time. Withdraw one request to ask someone else.`,
 };
 
 /**
  * caseSchema: { practice, place }. card: the public view of an advocate.
  * Mount it where only a signed-in client can reach it, as req.account.
  */
-export function createClientCase(store, { now, caseSchema, card }) {
+export function createClientCase(store, { now, caseSchema, card, testMoney }) {
   const router = express.Router();
   const newCases = createRateLimit({ limit: 10, windowMs: HOUR, now });
   const detailsSchema = caseSchema.extend({
-    note: line("A short note about the case", MAX_NOTE),
+    note: line("A summary of the case", MAX_NOTE).transform(maskContact),
     name: line("Your name", 100),
     phone: phoneNumber("Your phone number"),
     consent: z.literal(true, "Agree to sharing these details first."),
@@ -46,12 +47,12 @@ export function createClientCase(store, { now, caseSchema, card }) {
     res.json({
       ...found,
       requests: found.requests.map(
-        ({ profile, verified, verifiedAt, ...request }) => ({
+        ({ profile, verified, verifiedAt, charge: _charge, ...request }) => ({
           ...request,
           verified,
           advocate: card({ id: request.advocateId, profile, verifiedAt }),
           contact:
-            verified && request.status === "chosen"
+            verified && request.status === "connected"
               ? contactDetails(profile)
               : undefined,
         }),
@@ -107,10 +108,41 @@ export function createClientCase(store, { now, caseSchema, card }) {
     await send(req.account.id, res);
   };
   router.param("id", recordId);
-  router.post(
-    "/requests/:id/choose",
-    change("choose", "This advocate can no longer be chosen."),
-  );
+  router.post("/requests/:id/choose", async (req, res) => {
+    const body = parse(z.strictObject({ at: z.number() }), req, res);
+    if (!body) return;
+    if (
+      !(await store.cases.choose(req.account.id, req.recordId, {
+        ...body,
+        connect: !testMoney,
+      }))
+    )
+      return res.status(409).json({
+        error:
+          "This proposal changed or was taken back. Read it again before you choose.",
+      });
+    await send(req.account.id, res);
+  });
+  // Only a test: no payment company is connected, so no money moves.
+  router.post("/requests/:id/pay", async (req, res) => {
+    if (!testMoney)
+      return res.status(409).json({ error: "Online payment is not open yet." });
+    const body = parse(z.strictObject({ fee: z.number() }), req, res);
+    if (!body) return;
+    const found = await store.cases.find(req.account.id, now());
+    const chosen = found?.requests.find(
+      ({ id, status }) => id === req.recordId && status === "connected",
+    );
+    // The client pays exactly what the page showed.
+    if (chosen?.proposal.fee !== body.fee)
+      return res
+        .status(409)
+        .json({ error: "The amount changed. Check it before you pay." });
+    const payment = { fee: body.fee, paidAt: now(), test: true };
+    if (!(await store.cases.pay(req.account.id, req.recordId, payment)))
+      return res.status(409).json({ error: "This is already paid." });
+    await send(req.account.id, res);
+  });
   router.post(
     "/requests/:id/withdraw",
     change("withdraw", "This request has already ended."),
