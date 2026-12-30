@@ -8,7 +8,7 @@ import { maskContact } from "../../../frontend/src/shared/mask.js";
 import { line } from "./profile.js";
 
 // Change this whenever the wording of the advocate's agreement in Proposal.jsx changes.
-export const TERMS = "draft-1";
+export const TERMS = "draft-2";
 const MAX_FEE = 10_000_000;
 const masked = (label, max) => line(label, max).transform(maskContact);
 

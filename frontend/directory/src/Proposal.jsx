@@ -82,8 +82,8 @@ export function ProposalForm({ proposal, send, cancel }) {
           {...input("fee")}
         />
         <small>
-          Your estimate for this case. AdvDesk adds its own charge on top, and
-          the client sees one price.
+          Your estimate for this case. AdvDesk adds its charge for case
+          preparation on top, and the client sees one price.
         </small>
       </label>
       {FIELDS.slice(1).map(field)}
@@ -103,8 +103,9 @@ export function ProposalForm({ proposal, send, cancel }) {
           checked={terms}
           onChange={(event) => setTerms(event.target.checked)}
         />
-        I agree to this fee, and that AdvDesk adds its own charge to it. For the
-        work in this proposal, the client pays only through AdvDesk.
+        I agree to this fee, and that AdvDesk adds its charge for case
+        preparation to it. For the work in this proposal, the client pays only
+        through AdvDesk.
       </label>
       <p className="note">
         Draft wording for testing, not a contract yet. You stay free to answer
@@ -134,7 +135,7 @@ export const ProposalDetails = ({ proposal }) => (
         {proposal.price && (
           <small>
             Indicative, for the work below. Includes the advocate&apos;s fee and
-            AdvDesk&apos;s charge.
+            AdvDesk case preparation.
           </small>
         )}
       </dd>

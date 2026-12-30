@@ -146,9 +146,9 @@ function Requests() {
       <h1>Requests to advocates</h1>
       <p className="note">
         The latest 200. A client&apos;s name, phone and note are not shown here.
-        When an advocate sends a proposal, add AdvDesk&apos;s charge for that
-        case. The client then sees one final price, without the two parts. This
-        is a test: no money moves.
+        When an advocate sends a proposal, add AdvDesk&apos;s charge for
+        preparing that case. The client then sees one final price, without the
+        two parts. This is a test: no money moves.
       </p>
       <ErrorText error={failure} />
       <div className="card scroll">

@@ -770,7 +770,7 @@ test("contact details are masked in what each side writes before the client choo
     body: { amount: 500, proposalAt: requests[0].proposalAt },
   });
   // What the advocate agreed to is recorded with the proposal.
-  assert.equal((await inbox(context.call, token))[0].proposal.terms, "draft-1");
+  assert.equal((await inbox(context.call, token))[0].proposal.terms, "draft-2");
   const [seen] = await client.requests();
   assert.equal(seen.proposal.approach, "Ring [hidden]");
 });

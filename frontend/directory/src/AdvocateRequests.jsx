@@ -46,9 +46,9 @@ export function AdvocateRequests() {
       <h1>Requests from clients</h1>
       <p className="note">
         Send a proposal or decline within 24 hours. You see who the client is
-        once they accept and pay. AdvDesk adds its own charge to your fee and
-        the client sees one price. We do not send emails yet, so please check
-        here.
+        once they accept and pay. AdvDesk adds its charge for case preparation
+        to your fee and the client sees one price. We do not send emails yet, so
+        please check here.
       </p>
       <ErrorText error={error || failure} />
       {requests?.length === 0 && <p className="card">No requests yet.</p>}
