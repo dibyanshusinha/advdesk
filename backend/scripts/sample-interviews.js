@@ -26,5 +26,9 @@ export const SAMPLES = {
       "Have the police called or come?",
       "Not yet. I have told nobody. What should I do now?",
     ],
+    [
+      "Keep the gun locked up. Do you have a criminal lawyer you can call tonight?",
+      "I will find one tomorrow. But the police are calling me now. What do I say?",
+    ],
   ],
 };

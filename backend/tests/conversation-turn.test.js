@@ -307,3 +307,14 @@ test("the prompt uses the law for the client and avoids creating new exposure", 
   assert.match(prompt, /Never invent a defence/);
   assert.match(prompt, /does not by itself protect against prosecution/);
 });
+
+test("the prompt gives truthful words to use and things not to say", () => {
+  const prompt = readFileSync(
+    new URL("../features/conversation/reply-prompt.md", import.meta.url),
+    "utf8",
+  );
+  assert.match(prompt, /## Tell them what to say and what not to say/);
+  assert.match(prompt, /the exact words to use, in quotes/);
+  assert.match(prompt, /Every sentence must be true/);
+  assert.match(prompt, /Never supply a false or misleading account/);
+});
