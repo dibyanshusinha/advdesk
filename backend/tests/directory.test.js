@@ -10,7 +10,10 @@ import {
   removeTestAdvocates,
 } from "../scripts/seed-advocates.js";
 import { maskContact } from "../../frontend/src/shared/mask.js";
-import { advocateLink } from "../../frontend/src/shared/advocate-link.js";
+import {
+  advocateLink,
+  shortMatter,
+} from "../../frontend/src/shared/advocate-link.js";
 import { shuffled, suggest, whoFits } from "../features/directory/matching.js";
 import { PRACTICES, yearsSince } from "../features/directory/profile.js";
 
@@ -440,6 +443,10 @@ async function openCase(
     },
   };
 }
+const otherSide = {
+  otherSide: "Ravi Example",
+  stage: "With the police",
+};
 const inbox = async (call, token) =>
   (await call("get", "/me/requests", { token })).body.requests;
 
@@ -462,7 +469,7 @@ test("contact details are exchanged only once a client chooses an advocate who a
       body: { proposal: sent },
     });
   const choose = (id, at) =>
-    client.act("post", `/requests/${id}/choose`, { at });
+    client.act("post", `/requests/${id}/choose`, { at, ...otherSide });
   // Someone else's request cannot be answered.
   assert.equal((await answer(bimal, waiting.id, proposal)).status, 409);
   const early = await choose(waiting.id, 0);
@@ -516,6 +523,16 @@ test("contact details are exchanged only once a client chooses an advocate who a
   const pay = (price) =>
     client.act("post", `/requests/${waiting.id}/pay`, { price });
   assert.equal((await pay(20000)).status, 409);
+  // The advocate first confirms that they do not act for the other side.
+  assert.equal((await pay(20700)).status, 409);
+  assert.equal((await inbox(call, asha))[0].conflict.otherSide, "Ravi Example");
+  assert.equal((await inbox(call, bimal))[0].conflict, undefined);
+  const listed = await call("get", "/admin/requests", { token: admin });
+  assert.doesNotMatch(JSON.stringify(listed.body), /Ravi/);
+  const clear = (token) =>
+    call("post", `/me/requests/${waiting.id}/no-conflict`, { token });
+  assert.equal((await clear(bimal)).status, 409);
+  assert.equal((await clear(asha)).status, 200);
   const connected = await pay(20700);
   assert.equal(connected.status, 200);
   assert.equal((await pay(20700)).status, 409);
@@ -598,6 +615,7 @@ test("a client can choose again when the chosen advocate pulls out", async (t) =
     );
     return client.act("post", `/requests/${request.id}/choose`, {
       at: request.proposal.at,
+      ...otherSide,
     });
   };
   assert.equal((await choose("Asha")).status, 200);
@@ -605,6 +623,8 @@ test("a client can choose again when the chosen advocate pulls out", async (t) =
   // A chosen proposal can be taken back but no longer changed.
   assert.equal((await answer("Asha", proposal)).status, 409);
   assert.equal((await answer("Asha", null)).status, 200);
+  // Someone who steps back, perhaps for the other side, no longer sees the names.
+  assert.doesNotMatch(JSON.stringify(await inbox(call, tokens.Asha)), /Ravi/);
   assert.equal((await choose("Bimal")).status, 200);
 });
 
@@ -678,6 +698,7 @@ test("an advocate taken down neither gets requests nor sees clients", async (t) 
   const [{ proposal: sent }] = await client.requests();
   const choose = await client.act("post", `/requests/${id}/choose`, {
     at: sent.at,
+    ...otherSide,
   });
   assert.equal(choose.status, 409);
   await review("Bimal", "return");
@@ -717,11 +738,13 @@ test("contact details are masked in what each side writes before the client choo
     ["Write to asha@example.test.", "Write to [hidden]"],
     ["Pay asha@okbank, see www.asha.example/x", "Pay [hidden], see [hidden]"],
     ["Car JH 01 AB 1234 was hit", "Car [hidden] was hit"],
+    ["FIR 123/2026, CNR JHRN010012342026", "FIR [hidden], CNR [hidden]"],
   ])
     assert.equal(maskContact(text), masked);
   for (const kept of [
     "On 15-08-2026 the client paid Rs 1,50,000 under section 125",
     "2 to 4 months, 3 hearings at 500 each",
+    "Seen on 15/08/2026",
   ])
     assert.equal(maskContact(kept), kept);
   const context = await setup(t);
@@ -883,6 +906,12 @@ STILL TO CONFIRM
       note: "Help is needed with a police case at an early stage.",
     },
   );
+  const short = shortMatter(
+    "SUMMARY\nUnlicensed gun\n\nADVOCATE NEEDED\nPractice: Criminal defence\nSummary: The client needs bail.",
+  );
+  assert.match(short, /Criminal defence\n\nSUMMARY\nThe client needs bail/);
+  assert.doesNotMatch(short, /gun/);
+  assert.equal(shortMatter("SUMMARY\nUnlicensed gun"), "");
   assert.equal(
     read("ADVOCATE NEEDED\nRequest: Short.\nSummary: The client needs bail.")
       .note,

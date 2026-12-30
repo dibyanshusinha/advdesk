@@ -4,6 +4,23 @@
  * rest of the matter never leaves this app. Missing details are asked for there.
  */
 export function advocateLink(directory, matter) {
+  const { practice, place, note } = advocateNeeded(matter);
+  return `${directory}#case?${new URLSearchParams({ practice, place, note })}`;
+}
+
+/**
+ * A first version for an advocate the client does not fully trust yet: only the anonymous
+ * summary, which leaves out names and whatever could be used against the client. Empty
+ * for a matter that has no summary.
+ */
+export function shortMatter(matter) {
+  const { practice, place, note } = advocateNeeded(matter);
+  if (!note) return "";
+  const kind = [practice, place].filter(Boolean).join(", ");
+  return `MATTER\n${kind || "Not known"}\n\nSUMMARY\n${note}\n\nNOT INCLUDED YET\nThis is a short first version. The client will share names, full facts, papers and photos directly.`;
+}
+
+function advocateNeeded(matter) {
   const [, section = ""] =
     matter.match(
       /^ADVOCATE NEEDED[ \t]*\n([\s\S]*?)(?:\n[ \t]*\n|$(?![\s\S]))/m,
@@ -13,11 +30,10 @@ export function advocateLink(directory, matter) {
       section.match(new RegExp(`^[- ]*${name}:[ \\t]*(.*)$`, "im")) || [];
     return /^not known/i.test(value) ? "" : value.trim();
   };
-  const details = new URLSearchParams({
+  return {
     practice: read("Practice"),
     place: [read("City"), read("State")].filter(Boolean).join(", "),
     // Briefs written before the summary existed have only the one-line request.
     note: read("Summary") || read("Request"),
-  });
-  return `${directory}#case?${details}`;
+  };
 }

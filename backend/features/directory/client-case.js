@@ -17,6 +17,12 @@ import { createRateLimit } from "./rate-limit.js";
 
 const HOUR = 3_600_000;
 export const MAX_NOTE = 1000;
+export const STAGES = [
+  "Not with the police or a court yet",
+  "With the police",
+  "In court",
+  "In court, and I already have an advocate",
+];
 const REFUSED = {
   chosen: "You have already chosen an advocate for this case.",
   repeated: "You have already asked this advocate.",
@@ -36,6 +42,11 @@ export function createClientCase(store, { now, caseSchema, card, testMoney }) {
     name: line("Your name", 100),
     phone: phoneNumber("Your phone number"),
     consent: z.literal(true, "Agree to sharing these details first."),
+  });
+  const chooseSchema = z.strictObject({
+    at: z.number(),
+    otherSide: line("Who the other side is", 300).transform(maskContact),
+    stage: z.enum(STAGES, "Choose where the case stands."),
   });
   const requestSchema = z.strictObject({
     advocateId: z.number().int().min(1).max(2_000_000_000),
@@ -144,12 +155,13 @@ export function createClientCase(store, { now, caseSchema, card, testMoney }) {
   };
   router.param("id", recordId);
   router.post("/requests/:id/choose", async (req, res) => {
-    const body = parse(z.strictObject({ at: z.number() }), req, res);
+    const body = parse(chooseSchema, req, res);
     if (!body) return;
     if (
       !(await store.cases.choose(req.account.id, req.recordId, {
-        ...body,
-        connect: !testMoney,
+        at: body.at,
+        priced: testMoney,
+        conflict: { otherSide: body.otherSide, stage: body.stage },
       }))
     )
       return res.status(409).json({
@@ -181,7 +193,10 @@ export function createClientCase(store, { now, caseSchema, card, testMoney }) {
       test: true,
     };
     if (!(await store.cases.pay(req.account.id, req.recordId, payment)))
-      return res.status(409).json({ error: "This cannot be paid now." });
+      return res.status(409).json({
+        error:
+          "The advocate has to confirm first that they do not act for the other side.",
+      });
     await send(req.account.id, res);
   });
   router.post(

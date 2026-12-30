@@ -11,7 +11,7 @@ const STATUS = {
   expired: "Not answered within 24 hours.",
   withdrawn: "The client withdrew this request.",
   closed: "The client chose another advocate.",
-  chosen: "The client accepted. You see who they are once they pay.",
+  chosen: "The client accepted your proposal.",
   connected: "You are connected. Please call the client.",
 };
 const time = (at) =>
@@ -69,6 +69,27 @@ export function AdvocateRequests() {
               </a>
             </p>
           )}
+          {request.status === "chosen" &&
+            (request.conflict?.clearedAt ? (
+              <p>You see who the client is once they pay.</p>
+            ) : (
+              request.conflict && (
+                <Conflict
+                  conflict={request.conflict}
+                  busy={busy}
+                  confirm={run(async () =>
+                    setRequests(
+                      (
+                        await advocate.api(
+                          `/me/requests/${request.id}/no-conflict`,
+                          { method: "POST", body: {} },
+                        )
+                      ).requests,
+                    ),
+                  )}
+                />
+              )
+            ))}
           {request.status === "connected" && (
             <p>
               {request.payment
@@ -114,3 +135,23 @@ export function AdvocateRequests() {
     </section>
   );
 }
+
+/** Who the other side is, so that the advocate can step back before learning more. */
+const Conflict = ({ conflict, busy, confirm }) => (
+  <div className="charge">
+    <dl>
+      <dt>Other side</dt>
+      <dd>{conflict.otherSide}</dd>
+      <dt>Where the case stands</dt>
+      <dd>{conflict.stage}</dd>
+    </dl>
+    <p>
+      Do you act, or have you acted, for anyone on the other side? If so, choose
+      &ldquo;I can no longer take it&rdquo;. Please do not use or share these
+      names, also if you decline.
+    </p>
+    <button className="primary" disabled={busy} onClick={confirm}>
+      I do not act for the other side
+    </button>
+  </div>
+);

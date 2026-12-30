@@ -7,7 +7,7 @@
 import { randomBytes } from "node:crypto";
 import express from "express";
 import { z } from "zod";
-import { MAX_NOTE, createClientCase, recordId } from "./client-case.js";
+import { MAX_NOTE, STAGES, createClientCase, recordId } from "./client-case.js";
 import { parse } from "./parse.js";
 import { proposalSchema } from "./proposal.js";
 import { createSignIn } from "./sign-in.js";
@@ -168,6 +168,7 @@ export function createDirectoryController(
       maxCities: MAX_CITIES,
       years: YEARS,
       maxNote: MAX_NOTE,
+      stages: STAGES,
 
       testMoney,
     }),
@@ -259,6 +260,13 @@ export function createDirectoryController(
       return res
         .status(409)
         .json({ error: "This request can no longer be answered." });
+    res.json({ requests: await store.cases.forAdvocate(id, now()) });
+  });
+  router.post("/me/requests/:id/no-conflict", advocate, async (req, res) => {
+    const { id } = req.account;
+    const cleared = { now: now(), connect: !testMoney };
+    if (!(await store.cases.clearConflict(id, req.recordId, cleared)))
+      return res.status(409).json({ error: "This request has already ended." });
     res.json({ requests: await store.cases.forAdvocate(id, now()) });
   });
   router.delete("/me", anyone, async (req, res) => {

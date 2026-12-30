@@ -226,7 +226,7 @@ try {
   // the conversation has moved on.
   const brief = page.locator("#matter-text");
   await page.locator("#open-matter").click();
-  const document = page.locator(".matter-screen .matter-document");
+  const document = page.locator(".matter-paper .matter-document");
   await document.getByRole("heading", { name: "WHAT HAPPENED" }).waitFor();
   assert.equal(await document.locator("mark").textContent(), "To be filled in");
   await page.locator("#matter-edit").click();
@@ -258,6 +258,13 @@ try {
     ),
     true,
   );
+  // The short version is sent first; the full matter is a choice.
+  const printed = page.locator(".matter-print");
+  await page.emulateMedia({ media: "print" });
+  assert.match(await printed.innerText(), /Help is needed with unpaid wages/);
+  assert.doesNotMatch(await printed.innerText(), /Asha Kumari/);
+  await page.emulateMedia({ media: "screen" });
+  await page.getByLabel("Full matter").check();
   await page.emulateMedia({ media: "print" });
   assert.match(
     await page.locator(".matter-print").innerText(),

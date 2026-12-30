@@ -50,7 +50,7 @@ Type or speak, edit a statement, retry a failed reply, or resume the active chat
 
 ### Matter for your advocate
 
-**Prepare matter for your advocate**, under the message box, writes the whole conversation up as a brief: summary, what is urgent, people, events, evidence, points for the advocate and what is still to confirm. Check and correct it, then share it, copy it, or save it as a PDF with the shared photos. It includes facts that hurt your case as well as those that help, so send it only to your advocate. The brief stays in the browser tab and is removed when you start a new conversation. Its rules are in [`matter-prompt.md`](backend/features/conversation/matter-prompt.md).
+**Prepare matter for your advocate**, under the message box, writes the whole conversation up as a brief: summary, what is urgent, people, events, evidence, points for the advocate and what is still to confirm. Check and correct it, then share it, copy it, or save it as a PDF with the shared photos. It includes facts that hurt your case as well as those that help, so send it only to your advocate. **What to send** starts with a short version, without names, photos or facts that could hurt you; choose the full matter once you trust the advocate. The brief stays in the browser tab and is removed when you start a new conversation. Its rules are in [`matter-prompt.md`](backend/features/conversation/matter-prompt.md).
 
 **Choose an advocate**, under the finished brief, opens the advocate directory with the kind of case, the city and a short anonymous summary you can change. Nothing else from the matter goes there.
 

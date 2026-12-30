@@ -184,7 +184,23 @@ try {
   await phone.getByRole("button", { name: "Accept ₹20,000" }).waitFor();
   await shoot(client, "10-accepted");
   await client.getByRole("button", { name: "Accept ₹20,000" }).click();
+  await client.getByLabel("Who is on the other side?").fill("Ravi Example");
+  await client
+    .getByLabel("Where does the case stand?")
+    .selectOption("In court, and I already have an advocate");
+  await client.getByText("written consent").waitFor();
+  await shoot(client, "10c-conflict-form");
+  await client.getByRole("button", { name: /ask for the check/ }).click();
   await client.getByText("You accepted this price").waitFor();
+  assert.equal(await client.getByRole("button", { name: /^Pay/ }).count(), 0);
+  await advocate.reload();
+  await advocate.getByText("Ravi Example").waitFor();
+  await shoot(advocate, "10e-conflict-check");
+  await advocate.getByRole("button", { name: /I do not act for/ }).click();
+  await advocate.getByText("once they pay").first().waitFor();
+  await client.reload();
+  await client.getByRole("button", { name: /My requests/ }).click();
+  await client.getByRole("button", { name: /^Pay/ }).waitFor();
   await shoot(client, "10d-client-pay");
   await advocate.reload();
   await advocate.getByText("once they pay").first().waitFor();
@@ -222,7 +238,7 @@ try {
   await advocate.getByLabel("Your email").waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "Advocate directory browser checks passed: signup, approval, a matter's list, requests, proposals, choosing, anonymous advocates, one final price, test payment, admin search, settings, deletion and phone layout.",
+    "Advocate directory browser checks passed: signup, approval, a matter's list, requests, proposals, choosing, anonymous advocates, one final price, conflict check, test payment, admin search, settings, deletion and phone layout.",
   );
 } finally {
   await browser?.close();

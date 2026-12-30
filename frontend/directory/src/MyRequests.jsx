@@ -1,3 +1,4 @@
+import { useState } from "react";
 /** The client's requests: wait for proposals, compare prices, choose one, then pay. */
 import { client } from "./api.js";
 import { AdvocateFacts, ContactLinks, title } from "./Advocate.jsx";
@@ -20,7 +21,10 @@ const STATUS = {
   declined: () => "Cannot take your case.",
   withdrawn: () => "You withdrew this request.",
   closed: () => "Closed, because you chose another advocate.",
-  chosen: () => "You accepted this price. Pay to see who the advocate is.",
+  chosen: ({ conflict }) =>
+    conflict?.clearedAt
+      ? "The advocate confirmed that they do not act for the other side. You can pay now."
+      : "You accepted this price. The advocate is checking that they do not act for the other side.",
   connected: () => "You are connected with this advocate.",
 };
 const OPEN = ["waiting", "accepted", "chosen", "connected"];
@@ -42,6 +46,7 @@ export function MyRequests({ mine, setMine, end, busy: ending, options }) {
         throw problem;
       }
     });
+  const [accepting, setAccepting] = useState();
   const chosen = mine.requests.some(({ status }) =>
     ["chosen", "connected"].includes(status),
   );
@@ -92,7 +97,8 @@ export function MyRequests({ mine, setMine, end, busy: ending, options }) {
           <AdvocateFacts advocate={request.advocate} />
           {["accepted", "chosen", "connected"].includes(request.status) &&
             request.proposal && <ProposalDetails proposal={request.proposal} />}
-          {["chosen", "connected"].includes(request.status) && (
+          {(request.status === "connected" ||
+            (request.status === "chosen" && request.conflict?.clearedAt)) && (
             <Payment
               request={request}
               busy={busy}
@@ -106,12 +112,12 @@ export function MyRequests({ mine, setMine, end, busy: ending, options }) {
             <>
               <ContactLinks contact={request.contact} />
               <p>
-                They can now see your name and phone number. Send them your
-                matter yourself:{" "}
+                They can now see your name and phone number. Talk to them first,
+                then send a short version of your matter yourself:{" "}
                 <a href={`${import.meta.env.INTERVIEW_PAGE}#matter`}>
                   open your matter
                 </a>
-                , then use Share or Save as PDF.
+                . You decide there when to send the full matter.
               </p>
             </>
           )}
@@ -121,17 +127,31 @@ export function MyRequests({ mine, setMine, end, busy: ending, options }) {
               wait, or ask someone else.
             </p>
           )}
+          {request.status === "accepted" &&
+            request.proposal &&
+            !chosen &&
+            accepting === request.id && (
+              <ConflictForm
+                stages={options.stages}
+                busy={busy}
+                accept={(details) =>
+                  change(request, "choose", {
+                    at: request.proposal.at,
+                    ...details,
+                  })()
+                }
+              />
+            )}
           <div className="actions">
             {request.status === "accepted" &&
               request.proposal &&
               request.verified &&
-              !chosen && (
+              !chosen &&
+              accepting !== request.id && (
                 <button
                   className="primary"
                   disabled={busy}
-                  onClick={change(request, "choose", {
-                    at: request.proposal.at,
-                  })}
+                  onClick={() => setAccepting(request.id)}
                 >
                   Accept {rupees(request.proposal.price)}
                 </button>
@@ -146,9 +166,10 @@ export function MyRequests({ mine, setMine, end, busy: ending, options }) {
           </div>
           {request.status === "accepted" && request.proposal && (
             <p className="note">
-              You pay AdvDesk, and AdvDesk pays the advocate. Once you have
-              paid, you see who the advocate is, you both see each other&apos;s
-              contact details and your other requests close.
+              First the advocate confirms that they do not act for the other
+              side. Then you pay AdvDesk, and AdvDesk pays the advocate. Once
+              you have paid, you see who the advocate is, you both see each
+              other&apos;s contact details and your other requests close.
             </p>
           )}
         </article>
@@ -164,6 +185,62 @@ export function MyRequests({ mine, setMine, end, busy: ending, options }) {
         </button>
       </details>
     </section>
+  );
+}
+
+/** What the advocate checks before anything else is shared. */
+function ConflictForm({ stages, busy, accept }) {
+  const [otherSide, setOtherSide] = useState("");
+  const [stage, setStage] = useState("");
+  return (
+    <form
+      className="charge conflict-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        accept({ otherSide, stage });
+      }}
+    >
+      <h3>Before you share anything</h3>
+      <p className="note">
+        The advocate must confirm that they do not act for the other side. Only
+        this advocate sees these two answers. They do not see your name yet.
+      </p>
+      <label>
+        Who is on the other side?
+        <input
+          required
+          maxLength="300"
+          value={otherSide}
+          onChange={(event) => setOtherSide(event.target.value)}
+        />
+        <small>
+          Names of people or companies only, and their advocate if you know. Do
+          not write what happened.
+        </small>
+      </label>
+      <label>
+        Where does the case stand?
+        <select
+          required
+          value={stage}
+          onChange={(event) => setStage(event.target.value)}
+        >
+          <option value="">Choose one</option>
+          {stages.map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
+        {stage === stages.at(-1) && (
+          <small>
+            To change advocates in a running case, the new one usually needs the
+            present one&apos;s written consent or the court&apos;s permission.
+          </small>
+        )}
+      </label>
+      <button className="primary" disabled={busy}>
+        Accept and ask for the check
+      </button>
+    </form>
   );
 }
 

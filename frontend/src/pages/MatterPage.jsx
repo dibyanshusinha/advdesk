@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useWorkspace } from "../app/workspace-context.jsx";
 import { MatterDocument } from "../components/MatterDocument.jsx";
-import { advocateLink } from "../shared/advocate-link.js";
+import { advocateLink, shortMatter } from "../shared/advocate-link.js";
 import { photoUrl } from "../shared/api.js";
 
 const DIRECTORY = import.meta.env.DIRECTORY_PAGE;
@@ -13,12 +13,18 @@ export function MatterPage() {
   const { state: s, actions: a } = useWorkspace();
   const [note, setNote] = useState("");
   const [editing, setEditing] = useState(false);
+  const [full, setFull] = useState(false);
   const { matter } = s;
-  const photos = s.turns.flatMap((turn) => turn.attachments || []);
+  const short = matter ? shortMatter(matter.text) : "";
+  // Without a summary there is no short version to send.
+  const sendFull = full || !short;
+  const body = sendFull ? matter?.text : short;
+  const allPhotos = s.turns.flatMap((turn) => turn.attachments || []);
+  const photos = sendFull ? allPhotos : [];
   const cover = matter
     ? `${COVER}\nPrepared on ${new Date(matter.created).toLocaleDateString("en-IN", { dateStyle: "long" })}.`
     : "";
-  const text = matter ? `${cover}\n\n${matter.text}` : "";
+  const text = matter ? `${cover}\n\n${body}` : "";
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
@@ -101,6 +107,40 @@ export function MatterPage() {
               )}
               <div>
                 <h2>Send it to your advocate</h2>
+                {short && (
+                  <fieldset className="matter-version">
+                    <legend>What to send</legend>
+                    <label>
+                      <input
+                        type="radio"
+                        name="matter-version"
+                        checked={!full}
+                        onChange={() => setFull(false)}
+                      />
+                      Short version first
+                    </label>
+                    <label>
+                      <input
+                        type="radio"
+                        name="matter-version"
+                        checked={full}
+                        onChange={() => setFull(true)}
+                      />
+                      Full matter
+                    </label>
+                  </fieldset>
+                )}
+                {!sendFull && (
+                  <details id="matter-short">
+                    <summary>See what is sent</summary>
+                    <MatterDocument text={short} />
+                  </details>
+                )}
+                <p className="note">
+                  {sendFull
+                    ? "Send this once you have spoken to the advocate, trust them, and they have confirmed that they do not act for the other side."
+                    : "No names, photos or facts that could hurt you. Check it before you send it. Tell your advocate the rest before they file or argue anything, or they cannot protect you."}
+                </p>
                 {typeof navigator.share === "function" && (
                   <button
                     className="btn"
@@ -141,11 +181,13 @@ export function MatterPage() {
                   {note}
                 </p>
               </div>
-              <div className="matter-warning">
-                Send this only to your advocate. It includes facts that could be
-                used against you, so don't post it in a group or give it to the
-                police or the other side.
-              </div>
+              {sendFull && (
+                <div className="matter-warning">
+                  Send this only to your advocate. It includes facts that could
+                  be used against you, so don't post it in a group or give it to
+                  the police or the other side.
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -172,7 +214,7 @@ export function MatterPage() {
       {matter && s.page === "matter" && (
         <article className="matter-print" aria-hidden="true">
           <p className="matter-cover">{cover}</p>
-          <MatterDocument text={matter.text} />
+          <MatterDocument text={body} />
           {photos.map((id, i) => (
             <figure key={id}>
               <img src={photoUrl(s.sessionId, id)} alt="" />
