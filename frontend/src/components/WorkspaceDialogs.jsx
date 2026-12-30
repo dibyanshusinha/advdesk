@@ -98,7 +98,7 @@ export function WorkspaceDialogs() {
             {label}
           </button>
         ))}
-        {/* The chat does not label its messages, so say here who is talking. */}
+        {/* The chat only says "AdvDesk", so say here what that is. */}
         <p className="note">
           AdvDesk is an AI, not a person.
           <br />

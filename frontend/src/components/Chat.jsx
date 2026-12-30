@@ -40,9 +40,6 @@ export function Chat() {
               className={"turn" + (turn.role === "user" ? " user" : "")}
               key={offset}
             >
-              <strong className="unseen">
-                {turn.role === "user" ? t("YOU") : t("AdvDesk AI")}
-              </strong>
               {/* Before the text, so that the text can wrap around them. */}
               <div className="turn-controls">
                 {index >= 0 && (
@@ -108,6 +105,11 @@ export function Chat() {
                   </svg>
                 </button>
               </div>
+              {turn.role === "user" ? (
+                <strong className="unseen">{t("You")}</strong>
+              ) : (
+                <strong className="turn-name">AdvDesk</strong>
+              )}
               {turn.attachments?.length > 0 && (
                 <div className="turn-photos">
                   {turn.attachments.map((id, i) => (

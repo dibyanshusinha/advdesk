@@ -538,8 +538,25 @@ button:disabled {
   border-radius: 12px 12px 2px 12px;
 }
 
+.turn-name {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 36px;
+  color: var(--blue);
+  font-size: 14px;
+}
+
+/* A small still orb. */
+.turn-name::before {
+  width: 16px;
+  height: 16px;
+  background: radial-gradient(circle at 35% 30%, #5b86dc, #1c3f8f 75%);
+  border-radius: 50%;
+  content: "";
+}
+
 .turn > p {
-  margin: 5px 0;
   font-size: 16px;
   line-height: 1.6;
   white-space: pre-wrap;
