@@ -108,7 +108,7 @@ export function Chat() {
               {turn.role === "user" ? (
                 <strong className="unseen">{t("You")}</strong>
               ) : (
-                <strong className="turn-name">AdvDesk</strong>
+                <strong className="turn-name">{t("AdvDesk Saathi")}</strong>
               )}
               {turn.attachments?.length > 0 && (
                 <div className="turn-photos">

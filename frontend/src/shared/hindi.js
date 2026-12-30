@@ -32,6 +32,7 @@ export const HINDI = {
   "Prepare matter for your advocate": "वकील के लिए केस का ब्योरा तैयार करें",
   Conversation: "बातचीत",
   You: "आप",
+  "AdvDesk Saathi": "AdvDesk साथी",
   "Message actions": "मैसेज के विकल्प",
   "Edit statement": "अपनी बात सुधारें",
   "Delete message": "मैसेज हटाएँ",

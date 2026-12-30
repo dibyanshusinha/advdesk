@@ -98,11 +98,11 @@ export function WorkspaceDialogs() {
             {label}
           </button>
         ))}
-        {/* The chat only says "AdvDesk", so say here what that is. */}
+        {/* The chat says "AdvDesk Saathi" (companion), so say here what that is. */}
         <p className="note">
-          AdvDesk is an AI, not a person.
+          AdvDesk Saathi is an AI, not a person.
           <br />
-          <span lang="hi">AdvDesk एक AI है, इंसान नहीं।</span>
+          <span lang="hi">AdvDesk साथी एक AI है, इंसान नहीं।</span>
         </p>
       </Dialog>
       <Dialog
