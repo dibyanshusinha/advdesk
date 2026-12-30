@@ -3,7 +3,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import request from "supertest";
+import { createDirectoryStore } from "../../db/advocate-directory.js";
 import { openLocal } from "../../db/directory-database.js";
+import {
+  addTestAdvocates,
+  removeTestAdvocates,
+} from "../scripts/seed-advocates.js";
 import { advocateLink } from "../../frontend/src/shared/advocate-link.js";
 import { shuffled, suggest, whoFits } from "../features/directory/matching.js";
 import { PRACTICES, yearsSince } from "../features/directory/profile.js";
@@ -744,4 +749,29 @@ test("a hosted server refuses to start without its key and database", () => {
     { ADVDESK_DIRECTORY_PAGE_ORIGIN: "https://page.example/advdesk" },
   ])
     assert.throws(() => directoryConfig({ ...hosted, ...change }));
+});
+
+test("the made-up advocates cover every kind of case and replace only themselves", async (t) => {
+  const database = await openLocal("memory://");
+  t.after(() => database.close());
+  const store = await createDirectoryStore(database);
+  const own = await store.createAccount({
+    email: "asha@example.test",
+    passwordHash: "x",
+    now: 1,
+  });
+  assert.equal(await addTestAdvocates(database, store), 200);
+  assert.equal(await addTestAdvocates(database, store), 200);
+  const all = await store.profiles();
+  assert.equal(all.length, 200);
+  assert.equal(all.filter(({ status }) => status === "pending").length, 10);
+  for (const practice of PRACTICES) {
+    const available = await store.available(practice, Date.now());
+    for (const place of ["Ranchi, Jharkhand", "Kochi, Kerala"])
+      assert.ok(whoFits(available, place).length > 0, `${practice}, ${place}`);
+  }
+  const criminal = await store.available("Criminal defence", Date.now());
+  assert.ok(whoFits(criminal, "Ranchi, Jharkhand").length > 23);
+  assert.equal(await removeTestAdvocates(database), 200);
+  assert.equal((await store.accountByEmail("asha@example.test")).id, own);
 });

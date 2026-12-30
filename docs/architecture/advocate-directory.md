@@ -41,6 +41,12 @@ It shares no process or database with the conversation app. No conversation or m
 4. Open <http://127.0.0.1:3003/admin/>, sign in with the admin key and approve them.
 5. In [AdvDesk](http://127.0.0.1:3002), talk through a case, prepare the matter, then press **Choose an advocate**.
 
+### Fill it with made-up advocates
+
+Stop AdvDesk, then run `npm run seed:advocates` and start it again. This adds 200 made-up advocates: half in Jharkhand, most of those in Ranchi, and the rest in 20 other cities. Ten wait for approval, some are not taking cases and some are boosted. Sign in as any of them with `test.advocate001@example.com` to `test.advocate200@example.com` and the password `test-advocate`.
+
+Running it again puts them back as they were and deletes requests sent to them. `npm run seed:advocates -- --remove` takes them out. Accounts you made yourself are not touched. It works only on the local database.
+
 ## Host it for free
 
 Use made-up advocates while testing: the page is public.

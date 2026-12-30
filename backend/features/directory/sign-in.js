@@ -21,7 +21,7 @@ export function newToken() {
   return { token, tokenHash: tokenHash(token) };
 }
 
-async function hashPassword(password, salt = randomBytes(16)) {
+export async function hashPassword(password, salt = randomBytes(16)) {
   const key = await derive(password.normalize("NFKC"), salt, 32, COST);
   return `${salt.toString("base64url")}.${key.toString("base64url")}`;
 }

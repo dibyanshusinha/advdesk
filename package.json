@@ -16,6 +16,7 @@
     "build:directory:pages": "npm run build:directory -- --mode pages",
     "start:directory": "node backend/directory-server.js",
     "build:pages": "vite build --config frontend/vite.config.js --mode pages",
+    "seed:advocates": "node backend/scripts/seed-advocates.js",
     "login-key": "node frontend/scripts/login-key.mjs",
     "seal:pages": "node frontend/scripts/seal-key.mjs",
     "test": "node --import ./backend/tests/model-test-environment.js --test backend/tests/*.test.js db/tests/*.test.js",
