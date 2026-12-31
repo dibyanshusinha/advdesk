@@ -273,8 +273,11 @@ try {
   // The matter brief is written in the page, from the transcript and its photo.
   await page.locator("#open-matter").click();
   await page.locator(".matter-paper .matter-document").waitFor();
-  // This build has no directory server, so it offers no advocates.
-  assert.equal(await page.locator("#matter-advocates").count(), 0);
+  // It offers advocates only if it was built with a directory server.
+  assert.equal(
+    await page.locator("#matter-advocates").count(),
+    process.env.ADVDESK_DIRECTORY_API ? 1 : 0,
+  );
   const brief = requests[5].body;
   assert.match(brief.system[0].text, /prepare a matter brief/);
   assert.match(JSON.stringify(brief.messages), /CLIENT: In Ranchi\./);

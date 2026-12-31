@@ -18,6 +18,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # The advocate directory's server (render.yaml). The address is public, not a secret.
+      ADVDESK_DIRECTORY_API: https://advdesk-directory.onrender.com
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,13 +32,8 @@ jobs:
       # Checks login and that nothing is sent anywhere but the provider.
       - run: npm run test:e2e:pages
       - run: npm run build:pages
-        env:
-          ADVDESK_DIRECTORY_API: ${{ vars.ADVDESK_DIRECTORY_API }}
-      # Adds the advocate directory at advocates/ once its server has an address.
-      - if: vars.ADVDESK_DIRECTORY_API != ''
-        run: npm run build:directory:pages
-        env:
-          ADVDESK_DIRECTORY_API: ${{ vars.ADVDESK_DIRECTORY_API }}
+      # Adds the advocate directory at advocates/.
+      - run: npm run build:directory:pages
       - uses: actions/upload-artifact@v4
         with:
           name: pages
