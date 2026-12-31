@@ -3,6 +3,7 @@ import { createDirectoryApp, directoryConfig } from "./directory-app.js";
 
 const app = await createDirectoryApp();
 const { port, host, adminKey } = directoryConfig();
+await app.locals.matchTestAdvocates();
 const server = app.listen(port, host, () => {
   console.log(`AdvDesk admin: http://${host}:${port}/admin/`);
   if (!adminKey)

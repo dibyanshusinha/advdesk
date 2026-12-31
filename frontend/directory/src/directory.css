@@ -455,6 +455,15 @@ td small {
   }
 }
 
+.test-site {
+  margin: 0;
+  padding: 10px 16px;
+  color: #5c4300;
+  font-size: 14px;
+  text-align: center;
+  background: #fff4d6;
+}
+
 /* Tabs, requests and the administrator's page */
 header > div {
   min-height: 56px;

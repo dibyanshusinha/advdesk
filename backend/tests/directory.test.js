@@ -6,9 +6,11 @@ import request from "supertest";
 import { createDirectoryStore } from "../../db/advocate-directory.js";
 import { openLocal } from "../../db/directory-database.js";
 import {
+  TEST_PASSWORD,
   addTestAdvocates,
+  countTestAdvocates,
   removeTestAdvocates,
-} from "../scripts/seed-advocates.js";
+} from "../features/directory/test-advocates.js";
 import { maskContact } from "../../frontend/src/shared/mask.js";
 import {
   advocateLink,
@@ -1142,10 +1144,55 @@ test("a hosted server refuses to start without its key and database", () => {
   for (const change of [
     { ADVDESK_DIRECTORY_ADMIN_KEY: "" },
     { ADVDESK_DIRECTORY_ADMIN_KEY: "short" },
+    { ADVDESK_DIRECTORY_TEST_PASSWORD: "short" },
     { ADVDESK_DIRECTORY_DATABASE_URL: "" },
     { ADVDESK_DIRECTORY_PAGE_ORIGIN: "https://page.example/advdesk" },
   ])
     assert.throws(() => directoryConfig({ ...hosted, ...change }));
+});
+
+test("only a hosted test site has made-up advocates and pretend payments, and says so", async (t) => {
+  const database = await openLocal("memory://");
+  const hosted = { ...LOCAL, pageOrigin: "https://page.example" };
+  const testPassword = "a-long-random-test-password";
+  const start = async (config) => {
+    const app = await createDirectoryApp({ config, database });
+    await app.locals.matchTestAdvocates();
+    return app;
+  };
+  t.after(() => database.close());
+  const optionsOf = async (app) =>
+    (await request(app).get("/api/options")).body;
+  const signIn = (app, password) =>
+    request(app).post("/api/sign-in").send({
+      email: "test.advocate001@example.com",
+      password,
+      role: "advocate",
+    });
+  const site = await start({ ...hosted, testPassword });
+  assert.equal(await countTestAdvocates(database), 200);
+  const { testMoney, testSite } = await optionsOf(site);
+  assert.deepEqual(
+    { testMoney, testSite },
+    { testMoney: true, testSite: true },
+  );
+  const { body } = await signIn(site, testPassword);
+  assert.ok(body.token);
+  assert.equal((await signIn(site, TEST_PASSWORD)).body.token, undefined);
+  // Starting again keeps them, and what testers did with them.
+  await start({ ...hosted, testPassword });
+  assert.equal(
+    (
+      await request(site)
+        .get("/api/me")
+        .set("Authorization", `Bearer ${body.token}`)
+    ).status,
+    200,
+  );
+  // Without the password it is a real site.
+  const real = await optionsOf(await start(hosted));
+  assert.equal(await countTestAdvocates(database), 0);
+  assert.equal(real.testMoney || real.testSite, false);
 });
 
 test("the made-up advocates cover every kind of case and replace only themselves", async (t) => {

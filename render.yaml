@@ -19,6 +19,11 @@ services:
       # Render makes this one up. Read it in the service's Environment page.
       - key: ADVDESK_DIRECTORY_ADMIN_KEY
         generateValue: true
+      # Makes this a test site: made-up advocates, test prices and a pretend payment, with
+      # a notice on every page. The made-up advocates sign in with it. Delete it before
+      # real people use the site; that also removes them.
+      - key: ADVDESK_DIRECTORY_TEST_PASSWORD
+        generateValue: true
       # Render asks for this one: Neon's connection string.
       - key: ADVDESK_DIRECTORY_DATABASE_URL
         sync: false
