@@ -13,6 +13,11 @@ import express from "express";
 import { connectDirectoryDatabase } from "../db/directory-database.js";
 import { createDirectoryStore } from "../db/advocate-directory.js";
 import { createDirectoryController } from "./features/directory/controller.js";
+import {
+  addTestAdvocates,
+  countTestAdvocates,
+  removeTestAdvocates,
+} from "./features/directory/test-advocates.js";
 import { serverConfig } from "./config/server.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { localAccess } from "./middleware/local-access.js";
@@ -21,6 +26,9 @@ import { DIRECTORY_SITE, mountFrontend } from "./routes/frontend.js";
 export function directoryConfig(env = process.env) {
   const pageOrigin = env.ADVDESK_DIRECTORY_PAGE_ORIGIN || undefined;
   const adminKey = env.ADVDESK_DIRECTORY_ADMIN_KEY || undefined;
+  // Marks a hosted site as a test site; the made-up advocates sign in with it.
+  const testPassword =
+    (pageOrigin && env.ADVDESK_DIRECTORY_TEST_PASSWORD) || undefined;
   // Hosts such as Render say which port to use in PORT.
   const port = Number(
     (pageOrigin && env.PORT) || env.ADVDESK_DIRECTORY_PORT || 3003,
@@ -30,6 +38,10 @@ export function directoryConfig(env = process.env) {
   if (adminKey && adminKey.length < 20)
     throw new Error(
       "ADVDESK_DIRECTORY_ADMIN_KEY must have at least 20 characters",
+    );
+  if (testPassword && testPassword.length < 20)
+    throw new Error(
+      "ADVDESK_DIRECTORY_TEST_PASSWORD must have at least 20 characters",
     );
   if (pageOrigin) {
     const { protocol, origin } = new URL(pageOrigin);
@@ -48,6 +60,7 @@ export function directoryConfig(env = process.env) {
     host: pageOrigin ? "0.0.0.0" : "127.0.0.1",
     pageOrigin,
     adminKey,
+    testPassword,
   };
 }
 
@@ -56,10 +69,9 @@ export async function createDirectoryApp({
   database,
   now = Date.now,
 } = {}) {
-  const { port, pageOrigin, adminKey } = config;
-  const store = await createDirectoryStore(
-    database || (await connectDirectoryDatabase()),
-  );
+  const { port, pageOrigin, adminKey, testPassword } = config;
+  database ||= await connectDirectoryDatabase();
+  const store = await createDirectoryStore(database);
   const app = express();
   app.disable("x-powered-by");
   app.use(pageOrigin ? onlyFrom(pageOrigin) : localAccess(port));
@@ -69,8 +81,9 @@ export async function createDirectoryApp({
     createDirectoryController(store, {
       adminKey,
       now,
-      // Pretend payments and prices must never reach a public site.
-      testMoney: !pageOrigin,
+      // Pretend payments and prices must never reach a real public site.
+      testMoney: !pageOrigin || !!testPassword,
+      testSite: !!testPassword,
       clientOf: pageOrigin ? forwardedClient : (req) => req.ip,
     }),
   );
@@ -87,6 +100,14 @@ export async function createDirectoryApp({
   }
   app.use((_req, res) => res.status(404).json({ error: "Not found." }));
   app.use(errorHandler);
+  // A hosted test site has the made-up advocates; any other hosted site must not.
+  app.locals.matchTestAdvocates = async () => {
+    if (!pageOrigin) return;
+    if (!testPassword) await removeTestAdvocates(database);
+    // Only an empty site: a free server restarts often, and testers' requests must stay.
+    else if (!(await countTestAdvocates(database)))
+      await addTestAdvocates(database, store, { password: testPassword });
+  };
   app.locals.close = async () => {
     await app.locals.closeFrontend?.();
     await store.close();

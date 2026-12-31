@@ -6,7 +6,7 @@ import { openLocal } from "../../db/directory-database.js";
 import {
   addTestAdvocates,
   TEST_PASSWORD,
-} from "../../backend/scripts/seed-advocates.js";
+} from "../../backend/features/directory/test-advocates.js";
 
 const PORT = 3022;
 const DIRECTORY_PORT = 3023;

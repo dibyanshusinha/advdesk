@@ -103,7 +103,7 @@ const reviewSchema = z.strictObject({
 
 export function createDirectoryController(
   store,
-  { adminKey, now, clientOf, testMoney },
+  { adminKey, now, clientOf, testMoney, testSite },
 ) {
   const router = express.Router();
   const sessions = createSignIn(store, { adminKey, now });
@@ -169,8 +169,8 @@ export function createDirectoryController(
       years: YEARS,
       maxNote: MAX_NOTE,
       stages: STAGES,
-
       testMoney,
+      testSite,
     }),
   );
 

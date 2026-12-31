@@ -36,6 +36,12 @@ export function Shell({ current, title, wide, children }) {
           </div>
         </header>
       )}
+      {options?.testSite && (
+        <p className="test-site">
+          Test site: the advocates are made up and no money moves. Please do not
+          enter real details.
+        </p>
+      )}
       <main>
         <div className={wide ? undefined : "narrow"}>
           {error ? (
