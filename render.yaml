@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# The advocate directory's server on Render's free plan. It serves only the API; the pages
+# are on GitHub Pages. See "Host it for free" in docs/architecture/advocate-directory.md.
+services:
+  - type: web
+    name: advdesk-directory
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --omit=dev
+    startCommand: npm run start:directory
+    healthCheckPath: /api/options
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: ADVDESK_DIRECTORY_PAGE_ORIGIN
+        value: https://dibyanshusinha.github.io
+      # Render makes this one up. Read it in the service's Environment page.
+      - key: ADVDESK_DIRECTORY_ADMIN_KEY
+        generateValue: true
+      # Render asks for this one: Neon's connection string.
+      - key: ADVDESK_DIRECTORY_DATABASE_URL
+        sync: false
