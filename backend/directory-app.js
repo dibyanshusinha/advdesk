@@ -17,6 +17,7 @@ import {
   addTestAdvocates,
   countTestAdvocates,
   removeTestAdvocates,
+  setTestPassword,
 } from "./features/directory/test-advocates.js";
 import { serverConfig } from "./config/server.js";
 import { errorHandler } from "./middleware/error-handler.js";
@@ -28,7 +29,7 @@ export function directoryConfig(env = process.env) {
   const adminKey = env.ADVDESK_DIRECTORY_ADMIN_KEY || undefined;
   // Marks a hosted site as a test site; the made-up advocates sign in with it.
   const testPassword =
-    (pageOrigin && env.ADVDESK_DIRECTORY_TEST_PASSWORD) || undefined;
+    (pageOrigin && env.ADVDESK_DIRECTORY_TEST_PASSWORD?.trim()) || undefined;
   // Hosts such as Render say which port to use in PORT.
   const port = Number(
     (pageOrigin && env.PORT) || env.ADVDESK_DIRECTORY_PORT || 3003,
@@ -104,9 +105,11 @@ export async function createDirectoryApp({
   app.locals.matchTestAdvocates = async () => {
     if (!pageOrigin) return;
     if (!testPassword) await removeTestAdvocates(database);
-    // Only an empty site: a free server restarts often, and testers' requests must stay.
-    else if (!(await countTestAdvocates(database)))
-      await addTestAdvocates(database, store, { password: testPassword });
+    // A free server restarts often, and testers' requests must stay, so advocates who
+    // are already there only follow a change of password.
+    else if (await countTestAdvocates(database))
+      await setTestPassword(database, testPassword);
+    else await addTestAdvocates(database, store, { password: testPassword });
   };
   app.locals.close = async () => {
     await app.locals.closeFrontend?.();
