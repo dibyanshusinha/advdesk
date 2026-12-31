@@ -62,10 +62,7 @@ Running it again puts them back as they were and deletes requests sent to them. 
 Use made-up advocates while testing: the page is public.
 
 1. **Database.** In [Neon](https://neon.com), create a project in AWS Asia Pacific (Singapore) and copy its connection string.
-2. **Backend.** In [Render](https://render.com), create a **Web Service** from this repository. Choose the Singapore region and the **Free** instance type.
-   - Build command: `npm ci --omit=dev`
-   - Start command: `npm run start:directory`
-   - Environment variables: `ADVDESK_DIRECTORY_DATABASE_URL` (the connection string), `ADVDESK_DIRECTORY_ADMIN_KEY` (your admin key) and `ADVDESK_DIRECTORY_PAGE_ORIGIN` (`https://dibyanshusinha.github.io`, with no path).
+2. **Backend.** Open [Deploy to Render](https://render.com/deploy?repo=https://github.com/dibyanshusinha/advdesk). It reads [`render.yaml`](../../render.yaml), which sets everything up on the free plan in Singapore, and asks for one value: `ADVDESK_DIRECTORY_DATABASE_URL`, the connection string. Render makes up the admin key itself; copy it from the service's **Environment** page. Do not add a payment card: without one, going over a free limit pauses the service instead of charging you.
 3. **Page.** In this repository's **Settings → Secrets and variables → Actions → Variables**, add `ADVDESK_DIRECTORY_API` with the address Render gives you, such as `https://example.onrender.com`. Then run the **Publish to GitHub Pages** workflow. Advocates use <https://dibyanshusinha.github.io/advdesk/advocates/>, you use <https://dibyanshusinha.github.io/advdesk/advocates/admin/>, and the matter screen gains its **Choose an advocate** button. Without the variable none of this is published.
 
 Never put the connection string or the admin key in the repository or in a variable; they belong only in Render's settings. A free Render service sleeps after 15 minutes without visitors and takes about a minute to wake.
