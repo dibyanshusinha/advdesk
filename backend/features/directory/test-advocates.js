@@ -9,7 +9,7 @@ import {
   needsReview,
   profileSchema,
 } from "./profile.js";
-import { hashPassword } from "./sign-in.js";
+import { hashPassword, passwordMatches } from "./sign-in.js";
 
 /** Only for the local database: anyone can read it here. */
 export const TEST_PASSWORD = "test-advocate";
@@ -123,6 +123,23 @@ export async function countTestAdvocates(database) {
     [TEST_EMAILS],
   );
   return found.length;
+}
+
+/** Give those already there a new shared password, unless they have it. */
+export async function setTestPassword(database, password) {
+  const [first] = await database.query(
+    "SELECT password_hash FROM accounts WHERE email = $1 AND role = 'advocate'",
+    [emailOf(1)],
+  );
+  if (first && (await passwordMatches(password, first.password_hash))) return;
+  await database.query(
+    "DELETE FROM sessions USING accounts WHERE account_id = accounts.id AND email LIKE $1",
+    [TEST_EMAILS],
+  );
+  await database.query(
+    "UPDATE accounts SET password_hash = $1 WHERE email LIKE $2",
+    [await hashPassword(password), TEST_EMAILS],
+  );
 }
 
 export async function removeTestAdvocates(database) {

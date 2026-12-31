@@ -26,7 +26,7 @@ export async function hashPassword(password, salt = randomBytes(16)) {
   const key = await derive(password.normalize("NFKC"), salt, 32, COST);
   return `${salt.toString("base64url")}.${key.toString("base64url")}`;
 }
-async function passwordMatches(password, stored) {
+export async function passwordMatches(password, stored) {
   const salt = Buffer.from(stored.split(".")[0], "base64url");
   const given = await hashPassword(password, salt);
   return timingSafeEqual(Buffer.from(given), Buffer.from(stored));

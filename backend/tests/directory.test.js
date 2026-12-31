@@ -1189,6 +1189,15 @@ test("only a hosted test site has made-up advocates and pretend payments, and sa
     ).status,
     200,
   );
+  // A new password in the settings reaches the advocates already there.
+  const accountIds = () =>
+    database.query("SELECT id FROM accounts ORDER BY id");
+  const before = await accountIds();
+  const changed = "another-long-random-password";
+  const again = await start({ ...hosted, testPassword: changed });
+  assert.equal((await signIn(again, testPassword)).status, 400);
+  assert.equal((await signIn(again, changed)).status, 200);
+  assert.deepEqual(await accountIds(), before);
   // Without the password it is a real site.
   const real = await optionsOf(await start(hosted));
   assert.equal(await countTestAdvocates(database), 0);
