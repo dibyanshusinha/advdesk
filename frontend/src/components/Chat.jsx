@@ -1,19 +1,22 @@
 /**
  * Render conversation turns, shared photos, scrolling and message edit/delete controls.
  */
+import { textIn } from "../shared/hindi.js";
 import { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "../app/workspace-context.jsx";
 import { photoUrl } from "../shared/api.js";
-import { intro } from "../features/workspace/session.js";
+import { languageOf } from "../features/voice/languages.js";
 
 export function Chat() {
   const { state: s, actions: a } = useWorkspace();
+  const t = textIn(s.preferences.language);
   const [menu, setMenu] = useState(null);
   const ref = useRef(null),
     follow = useRef(true);
   useEffect(() => {
     if (follow.current) ref.current.scrollTop = ref.current.scrollHeight;
   }, [s.turns]);
+  const { intro } = languageOf(s.preferences.language);
   let statement = -1;
   return (
     <div
@@ -21,7 +24,7 @@ export function Chat() {
       className="chat"
       id="chat"
       role="log"
-      aria-label="Conversation"
+      aria-label={t("Conversation")}
       aria-live="polite"
       onScroll={() => {
         const el = ref.current;
@@ -37,28 +40,13 @@ export function Chat() {
               className={"turn" + (turn.role === "user" ? " user" : "")}
               key={offset}
             >
-              <strong>
-                {turn.role === "user" ? "YOU" : "ADVDESK · AI ASSISTANT"}
-              </strong>
-              {turn.attachments?.length > 0 && (
-                <div className="turn-photos">
-                  {turn.attachments.map((id, i) => (
-                    <img
-                      key={id}
-                      src={photoUrl(s.sessionId, id)}
-                      alt={`Shared photo ${i + 1}`}
-                      loading="lazy"
-                    />
-                  ))}
-                </div>
-              )}
-              {turn.content && <p>{turn.content}</p>}
+              {/* Before the text, so that the text can wrap around them. */}
               <div className="turn-controls">
                 {index >= 0 && (
                   <details className="turn-menu" open={menu === index}>
                     <summary
                       className="turn-control"
-                      aria-label="Message actions"
+                      aria-label={t("Message actions")}
                       onClick={(event) => {
                         event.preventDefault();
                         setMenu(menu === index ? null : index);
@@ -86,7 +74,7 @@ export function Chat() {
                             a.editStatement(userIndex);
                           }}
                         >
-                          Edit statement
+                          {t("Edit statement")}
                         </button>
                       )}
                       <button
@@ -96,7 +84,7 @@ export function Chat() {
                           a.deleteMessage(index);
                         }}
                       >
-                        Delete message
+                        {t("Delete message")}
                       </button>
                     </div>
                   </details>
@@ -104,7 +92,7 @@ export function Chat() {
                 <button
                   type="button"
                   className="turn-control"
-                  aria-label="Play message"
+                  aria-label={t("Play message")}
                   onClick={() => a.play(turn.content)}
                 >
                   <svg
@@ -117,6 +105,24 @@ export function Chat() {
                   </svg>
                 </button>
               </div>
+              {turn.role === "user" ? (
+                <strong className="unseen">{t("You")}</strong>
+              ) : (
+                <strong className="turn-name">{t("AdvDesk Saathi")}</strong>
+              )}
+              {turn.attachments?.length > 0 && (
+                <div className="turn-photos">
+                  {turn.attachments.map((id, i) => (
+                    <img
+                      key={id}
+                      src={photoUrl(s.sessionId, id)}
+                      alt={t("Shared photo {number}", { number: i + 1 })}
+                      loading="lazy"
+                    />
+                  ))}
+                </div>
+              )}
+              {turn.content && <p>{turn.content}</p>}
             </div>
           );
         },

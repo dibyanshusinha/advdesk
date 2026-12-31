@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 import { requestCompletion } from "./model-provider.js";
+import { LANGUAGES, languageNote } from "./language.js";
 import { reviewDraft, splitReply } from "./reply-review.js";
 
 export const CONVERSATION_VERSION = "conversation-1";
@@ -63,6 +64,7 @@ export const conversationInput = z
     supersedes: z.string().uuid().optional(),
     expectedRevision: z.number().int().nonnegative(),
     turns: turnsSchema,
+    language: z.enum(LANGUAGES).optional(),
   })
   .strict();
 
@@ -133,8 +135,18 @@ export function modelMessages(
  */
 export async function replyTo(
   turns,
-  { policy, model, transport, loadFile, signal, contextChars, vision },
+  {
+    policy,
+    model,
+    transport,
+    loadFile,
+    signal,
+    contextChars,
+    vision,
+    language,
+  },
 ) {
+  const system = policy + languageNote(language);
   const recent = contextWindow(turnsSchema.parse(turns), contextChars);
   const timeout = AbortSignal.timeout(180000);
   const messages = modelMessages(recent.turns, loadFile, vision);
@@ -142,7 +154,7 @@ export async function replyTo(
     const { content, truncated } = await requestCompletion(
       transport,
       {
-        system: recent.omitted ? `${policy}\n\n${OMITTED_NOTE}` : policy,
+        system: recent.omitted ? `${system}\n\n${OMITTED_NOTE}` : system,
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         messages: [...messages, ...extra],
       },

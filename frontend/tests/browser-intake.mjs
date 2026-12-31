@@ -6,6 +6,8 @@ import { join } from "node:path";
 process.env.ADVDESK_CONVERSATION_PORT = "3019";
 process.env.ADVDESK_INTAKE_DATABASE = ":memory:";
 const { createApp } = await import("../../backend/app.js");
+const { englishLabels, hindiLabels } =
+  await import("../../backend/features/conversation/matter-language.js");
 const app = await createApp();
 let failNext = false,
   slowNext = false;
@@ -24,6 +26,18 @@ app.locals.converse = async () => {
 app.locals.prepareMatter = async ({ turns }) => ({
   matter: `MATTER\nUnpaid delivery\n\nCLIENT\nName: To be filled in\n\nWHAT HAPPENED\n- ${turns.length} messages\n\nADVOCATE NEEDED\nPractice: Job and labour\nCity: Ranchi\nState: Jharkhand\nRequest: Help is needed with unpaid wages.`,
 });
+// Stands in for the model: the fixed words change language, the rest is marked.
+let failTranslation = false;
+app.locals.translateMatter = async ({ text, to }) => {
+  if (failTranslation) throw new Error("Fictional translation failure");
+  return {
+    matter:
+      to === "hindi"
+        ? hindiLabels(englishLabels(text)).replace("Unpaid", "बकाया")
+        : englishLabels(text).replace("बकाया", "Unpaid"),
+    missing: [],
+  };
+};
 const server = await new Promise((resolve) => {
   const value = app.listen(3019, "127.0.0.1", () => resolve(value));
 });
@@ -62,6 +76,11 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("http://127.0.0.1:3019");
   await page.locator("#new-matter").click();
+  // The language comes first.
+  await page
+    .locator("#choose-language")
+    .getByRole("button", { name: "English" })
+    .click();
   async function send(text) {
     await page.locator("#message").fill(text);
     const response = page.waitForResponse(
@@ -201,7 +220,7 @@ try {
   assert.match(await page.locator("#chat").innerText(), /another tab/);
   assert.equal(
     await page.locator("#voice-state").textContent(),
-    "Your turn · Speak or type",
+    "Tap to speak",
   );
   await page.locator("#back").click();
   await page.locator("#resume-conversation").click();
@@ -235,6 +254,46 @@ try {
   );
   await page.locator("#matter-edit").click();
   assert.match(await document.innerText(), /Name: Asha Kumari/);
+  // The Hindi version follows a correction made in English, and the other way round.
+  const matched = () =>
+    page.locator("#matter-status").filter({ hasText: "Check every" }).waitFor();
+  const version = (name) =>
+    page
+      .locator(".matter-paper")
+      .getByRole("button", { name, exact: true })
+      .click();
+  await matched();
+  await version("हिन्दी");
+  await document.getByRole("heading", { name: "क्या हुआ" }).waitFor();
+  assert.match(await document.innerText(), /बकाया[\s\S]*नाम: Asha Kumari/);
+  await page.locator("#matter-edit").click();
+  await brief.fill(
+    (await brief.inputValue()).replace("Asha Kumari", "Asha Kumari Devi"),
+  );
+  // If the other version cannot be updated, the outdated one is not sent.
+  failTranslation = true;
+  await page.locator("#matter-edit").click();
+  await page
+    .locator("#matter-status")
+    .filter({ hasText: "Only the corrected Hindi" })
+    .waitFor();
+  assert.equal(
+    await page.locator(".matter-print .matter-version-print").count(),
+    1,
+  );
+  assert.equal(await page.locator("#matter-advocates").count(), 0);
+  failTranslation = false;
+  await page.locator("#matter-match").click();
+  await matched();
+  assert.equal(
+    await page.locator(".matter-print .matter-version-print").count(),
+    2,
+  );
+  await version("English");
+  assert.match(
+    await document.innerText(),
+    /Unpaid[\s\S]*Name: Asha Kumari Devi/,
+  );
   // Only the finished matter leads to advocates, and only what the link needs goes along.
   const link = new URL(
     await page.locator("#matter-advocates").evaluate((a) => a.href),
@@ -269,7 +328,7 @@ try {
   await page.emulateMedia({ media: "print" });
   assert.match(
     await page.locator(".matter-print").innerText(),
-    /CONFIDENTIAL[\s\S]*Asha Kumari/,
+    /CONFIDENTIAL[\s\S]*Asha Kumari[\s\S]*गोपनीय[\s\S]*Asha Kumari/,
   );
   assert.equal(await page.locator(".matter-screen").isVisible(), false);
   assert.equal(await page.locator(".toolbar").isVisible(), false);
@@ -314,6 +373,10 @@ try {
   );
   await page.locator("#new-conversation-confirm").click();
   assert.equal((await deleted).status(), 204);
+  await page
+    .locator("#choose-language")
+    .getByRole("button", { name: "English" })
+    .click();
   assert.equal(await page.locator(".turn.user").count(), 0);
   assert.equal(await page.locator("#open-matter").isVisible(), false);
   assert.equal(await brief.count(), 0);
@@ -356,6 +419,10 @@ try {
   const voice = await voiceContext.newPage();
   await voice.goto("http://127.0.0.1:3019");
   await voice.locator("#new-matter").click();
+  await voice
+    .locator("#choose-language")
+    .getByRole("button", { name: "English" })
+    .click();
   await voice.locator("#microphone").click();
   await voice.locator("#consent-start").click();
   await voice.waitForFunction(
@@ -420,6 +487,151 @@ try {
     ["I paid 8000."],
   );
   await voiceContext.close();
+
+  // Languages: listening, the reading voice and the reply all follow the choice.
+  const languageContext = await browser.newContext();
+  // Stands in for the real voice, which would download its models.
+  await languageContext.route("**/voice/worker.js", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: `self.onmessage = ({ data: { type, id, bundle } }) => {
+        if (type === "load") {
+          postMessage({ type: "progress", loaded: 1, total: 4 });
+          // Slower than the 3.5 s pause that ends a spoken turn, so the English reply waits.
+          setTimeout(() => postMessage({ type: "ready" }), bundle.url.includes("hindi") ? 100 : 5000);
+        }
+        if (type !== "speak") return;
+        postMessage({ type: "audio", id, data: new Float32Array(4800) });
+        postMessage({ type: "end", id, speed: 2 });
+      };`,
+    }),
+  );
+  await languageContext.addInitScript(() => {
+    window.recognitions = [];
+    window.downloads = [];
+    window.clips = [];
+    const get = window.fetch;
+    window.fetch = (url, ...rest) => {
+      if (String(url).endsWith(".wav")) window.clips.push(String(url));
+      return get(url, ...rest);
+    };
+    // Keep what the stand-in voice is asked to say.
+    const said = [];
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, ...rest) {
+      if (message.type === "load") window.downloads.push(message.bundle.url);
+      if (message.type === "speak") {
+        said.push(message.text);
+        localStorage.setItem("test-said", JSON.stringify(said));
+      }
+      return post.call(this, message, ...rest);
+    };
+    window.SpeechRecognition = class {
+      start() {
+        window.recognitions.push(this.lang);
+        window.testRecognition = this;
+      }
+      abort() {}
+    };
+    window.browserSpoke = [];
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        cancel() {},
+        getVoices: () => [],
+        speak(utterance) {
+          window.browserSpoke.push([utterance.lang, utterance.text]);
+          setTimeout(() => utterance.onend?.(), 20);
+        },
+      },
+    });
+  });
+  const spoken = await languageContext.newPage();
+  spoken.on("pageerror", (error) => errors.push(error.message));
+  await spoken.goto("http://127.0.0.1:3019");
+  await spoken.locator("#new-matter").click();
+  await spoken
+    .locator("#choose-language")
+    .getByRole("button", { name: "हिन्दी" })
+    .click();
+  if (process.env.ADVDESK_SCREENSHOTS) {
+    await spoken.setViewportSize({ width: 390, height: 844 });
+    await spoken.screenshot({
+      path: `${process.env.ADVDESK_SCREENSHOTS}/voice-phone.png`,
+    });
+    await spoken.setViewportSize({ width: 1280, height: 800 });
+    await spoken.screenshot({
+      path: `${process.env.ADVDESK_SCREENSHOTS}/voice-desktop.png`,
+    });
+  }
+  await spoken.locator("#microphone").click();
+  if (process.env.ADVDESK_SCREENSHOTS)
+    await spoken.screenshot({
+      path: `${process.env.ADVDESK_SCREENSHOTS}/voice-consent.png`,
+    });
+  // The box is short, in the chosen language, with the full details folded away.
+  const box = spoken.locator("#voice-consent");
+  await box.getByText("जैसे गूगल").waitFor();
+  assert.equal(await box.locator("details").getAttribute("open"), null);
+  await box.locator("summary").click();
+  await box.getByText("मिटा दी जाती है").waitFor();
+  await spoken.waitForFunction(() =>
+    window.clips.some((url) => url.endsWith("/voice/notice-hindi.wav")),
+  );
+  // Choosing to type stops the notice; the orb brings the box back.
+  await box.locator("#consent-cancel").click();
+  await spoken.getByText("बोलने के लिए दबाएँ").waitFor();
+  await spoken.getByPlaceholder("यहाँ लिखें…").waitFor();
+  await spoken.locator("#microphone").click();
+  // Nothing is downloaded until the language is settled.
+  assert.deepEqual(await spoken.evaluate(() => window.downloads), []);
+  await spoken.locator("#consent-start").click();
+  assert.equal(await spoken.evaluate(() => window.downloads.length), 1);
+  // The greeting is read in Hindi, then listening starts by itself.
+  await spoken.waitForFunction(() => window.recognitions.length === 1);
+  // Changing the language while listening keeps what was already said.
+  await spoken.evaluate(() => {
+    const final = [{ transcript: "मेरा phone चोरी हो गया" }];
+    final.isFinal = true;
+    window.testRecognition.onresult({ resultIndex: 0, results: [final] });
+  });
+  const languageReply = spoken.waitForRequest(
+    (r) => r.url().endsWith("/api/conversation") && r.method() === "POST",
+  );
+  // The language can be changed in Settings, even while listening.
+  await spoken.locator("#open-settings").click();
+  await spoken
+    .locator("#language")
+    .getByRole("button", { name: "English" })
+    .click();
+  await spoken.locator("#settings-done").click();
+  const languageBody = (await languageReply).postDataJSON();
+  assert.equal(languageBody.language, "english");
+  assert.equal(languageBody.turns[0].content, "मेरा phone चोरी हो गया");
+  const state = spoken.locator("#voice-state");
+  // The reply waits for the English voice, then listening starts again.
+  await spoken.getByRole("progressbar", { name: "Voice loading" }).waitFor();
+  await state.filter({ hasText: "Tap to speak" }).waitFor();
+  assert.equal(await spoken.locator("#interrupt").isVisible(), false);
+  await spoken.waitForFunction(() => window.recognitions.length === 3);
+  assert.deepEqual(await spoken.evaluate(() => window.recognitions), [
+    "hi-IN",
+    "en-IN",
+    "en-IN",
+  ]);
+  // Hindi script is read by its own model.
+  await spoken.getByLabel("Play message").nth(1).click();
+  await state.filter({ hasText: "Speaking…" }).waitFor();
+  await state.filter({ hasText: "Tap to speak" }).waitFor();
+  // Everything was said by the own voice, the greeting from its clip.
+  const said = await spoken.evaluate(() =>
+    JSON.parse(localStorage.getItem("test-said")),
+  );
+  assert.deepEqual(said, [
+    "Keep the payment record. What delivery date was agreed?",
+    "मेरा फ़ोन चोरी हो गया",
+  ]);
+  assert.equal(await spoken.evaluate(() => window.browserSpoke.length), 0);
+  await languageContext.close();
   assert.deepEqual(errors, []);
   console.log(
     "Conversation browser checks passed: typed multi-turn chat, no upload/review UI, corrections, reload, retry, revision conflicts, resume, matter brief, mobile layout and voice lifecycle.",

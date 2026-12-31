@@ -13,6 +13,10 @@ export function App() {
     document.body.classList.toggle("reduce-motion", s.preferences.motion);
     return () => document.body.classList.remove("reduce-motion");
   }, [s.preferences.motion]);
+  useEffect(() => {
+    document.documentElement.lang =
+      s.preferences.language === "hindi" ? "hi" : "en";
+  }, [s.preferences.language]);
   return (
     <main className="app">
       <SiteHeader

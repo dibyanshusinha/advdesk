@@ -1,5 +1,6 @@
 /** Browser regressions for the GitHub Pages build: no server, login, locked-down requests. */
 import { chromium, devices } from "@playwright/test";
+import { languageNote } from "../../backend/features/conversation/language.js";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile, rm } from "node:fs/promises";
@@ -148,6 +149,10 @@ try {
   // A phone keyboard may add a space at the end.
   await logIn(`${loginKey} `);
   await page.locator("#new-matter").click();
+  await page
+    .locator("#choose-language")
+    .getByRole("button", { name: "English" })
+    .click();
   await send("A bike hit my car.");
   await reply(1);
   const [first] = requests;
@@ -157,9 +162,9 @@ try {
   );
   assert.equal(first.headers.authorization, `Bearer ${KEY}`);
   assert.equal(first.body.model, "gemini-3.5-flash");
-  // The same prompt as the server version.
+  // The same prompt as the server version, with the chosen language.
   assert.deepEqual(first.body.messages, [
-    { role: "system", content: policy },
+    { role: "system", content: policy + languageNote("english") },
     { role: "user", content: "A bike hit my car." },
   ]);
 
@@ -218,6 +223,32 @@ try {
   for (const secret of [KEY, loginKey]) assert.ok(!readable.includes(secret));
   assert.ok(!(await page.content()).includes(KEY));
 
+  // The voice worker can fetch its models and start its engine here, despite the policy.
+  await context.route("https://huggingface.co/**", (route) =>
+    route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      body: route.request().url().endsWith(".json") ? "{}" : "not a model",
+    }),
+  );
+  const engineAnswer = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const worker = new Worker("voice/worker.js");
+        worker.onerror = () => resolve("worker blocked");
+        worker.onmessage = ({ data }) =>
+          data.type === "error" && resolve(data.message);
+        worker.postMessage({
+          type: "load",
+          bundle: {
+            url: "https://huggingface.co/test",
+            models: { text: "text.onnx" },
+            bytes: 11,
+          },
+        });
+      }),
+  );
+  assert.match(engineAnswer, /protobuf|load model/i);
+
   // Publishing again, here with Claude, keeps this device signed in.
   assert.equal(
     seal({
@@ -234,7 +265,10 @@ try {
     requests[4].headers.authorization,
     "Bearer fictional-claude-key",
   );
-  assert.equal(requests[4].body.system[0].text, policy);
+  assert.equal(
+    requests[4].body.system[0].text,
+    policy + languageNote("english"),
+  );
 
   // The matter brief is written in the page, from the transcript and its photo.
   await page.locator("#open-matter").click();
@@ -245,12 +279,21 @@ try {
   assert.match(brief.system[0].text, /prepare a matter brief/);
   assert.match(JSON.stringify(brief.messages), /CLIENT: In Ranchi\./);
   assert.ok(brief.messages[0].content.some((part) => part.type === "image"));
+  // The Hindi version is a translation of that brief.
+  await page.waitForFunction(
+    () => !document.querySelector("#matter-edit").disabled,
+  );
+  assert.match(requests[6].body.system[0].text, /translate a matter brief/);
   await page.locator("#back").click();
 
   // A new conversation deletes the last one, and logging out forgets the device.
   await page.locator("#back").click();
   await page.locator("#new-matter").click();
   await page.locator("#new-conversation-confirm").click();
+  await page
+    .locator("#choose-language")
+    .getByRole("button", { name: "English" })
+    .click();
   await page.locator("#back").click();
   await page.locator("#log-out").click();
   await page.locator("#login").waitFor();

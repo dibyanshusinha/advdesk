@@ -4,6 +4,7 @@
  * at one address; each passes the links that lead to the other.
  */
 import { useSyncExternalStore } from "react";
+import { Logo } from "./Logo.jsx";
 import { siteSession } from "../shared/site-session.js";
 
 /**
@@ -32,7 +33,7 @@ export function SiteHeader({ home, directory, current, onHome }) {
     <header className="site-header">
       <div>
         <a className="brand" href={home} onClick={goHome}>
-          AdvDesk
+          <Logo />
         </a>
         {directory && (
           <nav aria-label="AdvDesk">

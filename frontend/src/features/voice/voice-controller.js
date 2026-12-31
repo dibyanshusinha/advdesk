@@ -1,12 +1,18 @@
 /**
- * Coordinate browser speech recognition, capture pauses and spoken assistant replies.
+ * Coordinate browser speech recognition, capture pauses and spoken assistant replies
+ * in the chosen language. Replies are read only in AdvDesk's own voice
+ * (own-voice.js), never in the browser's.
  * Interim speech stays provisional; completed text enters the normal workspace turn flow.
  * Stop/restart guards prevent late recognition events from sending stale or duplicate input.
  */
-import { intro } from "../workspace/session.js";
-
-// Follow the browser's language; fall back to Indian English.
-const speechLanguage = () => navigator.language || "en-IN";
+import { languageOf } from "./languages.js";
+import {
+  allowSound,
+  loadKeptVoice,
+  loadOwnVoice,
+  onOwnVoice,
+  speakWithOwnVoice,
+} from "./own-voice.js";
 
 // Browser resources live outside render state; every callback checks session ownership.
 export function createVoiceController({ get, update, add, respond }) {
@@ -17,79 +23,79 @@ export function createVoiceController({ get, update, add, respond }) {
     listening = false;
   let pendingVoiceTurn = false,
     pendingSpeech = null,
-    generation = 0;
+    generation = 0,
+    stopSound = null;
   const mode = (voiceMode, status) =>
-    update({ voiceMode, ...(status ? { status } : {}) });
+    update({
+      voiceMode,
+      voiceWaiting: false,
+      ...(status ? { status } : {}),
+    });
+  function silence() {
+    generation++;
+    stopSound?.();
+    stopSound = null;
+  }
   function pauseCapture() {
     active = false;
     listening = false;
     clearTimeout(restart);
     clearTimeout(turnTimer);
     recognition?.abort();
-    generation++;
-    window.speechSynthesis?.cancel();
+    silence();
     update({ listening: false, liveTranscript: "" });
   }
   function stop() {
+    const speaking = get().voiceMode === "speaking";
     pauseCapture();
     pendingVoiceTurn = false;
     pendingSpeech = null;
     if (get().busy) mode("processing", "Thinking…");
-    else mode("paused");
+    else mode("paused", speaking && "Tap to speak");
   }
   function finishResponse(text) {
     if (get().preferences.voice) {
       if (document.hidden) {
         pendingSpeech = text;
-        mode("paused", "Reply ready · Return to hear it");
+        mode("paused", "Reply ready");
       } else speak(text);
-    } else mode("paused", "Your turn · Speak or type");
+    } else mode("paused", "Tap to speak");
   }
   function speak(text) {
-    const current = ++generation;
-    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+    silence();
+    const current = generation;
+    const mine = () => current === generation;
+    const done = () => {
+      if (!mine() || get().voiceMode !== "speaking") return;
+      // A message replayed while a reply is pending must not claim it is the user's turn.
+      if (get().busy) mode("processing", "Thinking…");
+      else if (active && !document.hidden) start();
+      else mode("paused", "Tap to speak");
+    };
+    const unavailable = (status) => {
+      if (!mine()) return;
       if (active) start();
-      else
-        mode(
-          "paused",
-          "Read the reply · Speech is unavailable in this browser",
-        );
-      return;
-    }
-    window.speechSynthesis.cancel();
-    const chunks = [];
-    let remaining = text.trim();
-    while (remaining) {
-      let end = Math.min(260, remaining.length);
-      if (end < remaining.length) {
-        const space = remaining.lastIndexOf(" ", end);
-        if (space > 100) end = space;
-      }
-      chunks.push(remaining.slice(0, end));
-      remaining = remaining.slice(end).trim();
-    }
-    mode("speaking", "AdvDesk is speaking");
-    function play(index) {
-      if (current !== generation || get().voiceMode !== "speaking") return;
-      if (index >= chunks.length) {
-        // A message replayed while a reply is pending must not claim it is the user's turn.
-        if (get().busy) mode("processing", "Thinking…");
-        else if (active && !document.hidden) start();
-        else mode("paused", "Your turn · Speak or type");
-        return;
-      }
-      const utterance = new SpeechSynthesisUtterance(chunks[index]);
-      utterance.lang = speechLanguage();
-      utterance.rate = 0.95;
-      utterance.onend = () => play(index + 1);
-      utterance.onerror = () => {
-        if (current !== generation) return;
-        if (active) start();
-        else mode("paused", "Speech unavailable · You can read the reply");
-      };
-      window.speechSynthesis.speak(utterance);
-    }
-    play(0);
+      else mode("paused", status);
+    };
+    mode("speaking", "Speaking…");
+    stopSound = speakWithOwnVoice(text, {
+      waiting: () =>
+        update({
+          voiceWaiting: true,
+          status: "Tap to speak",
+        }),
+      started: () => mode("speaking", "Speaking…"),
+      done,
+      failed: (heard) =>
+        unavailable(
+          heard ? "Voice stopped · Read below" : "No voice · Read below",
+        ),
+    });
+  }
+  /** For people who find reading hard: say what the box before speaking says. */
+  function readNotice() {
+    if (get().preferences.voice)
+      speak(languageOf(get().preferences.language).notice.join(" "));
   }
   function start() {
     update({ page: "conversation" });
@@ -105,12 +111,14 @@ export function createVoiceController({ get, update, add, respond }) {
       return;
     }
     if (!get().voiceConsent) {
+      active = false;
       update({ dialog: "voice-consent" });
+      readNotice();
       return;
     }
     if (listening) return;
     recognition = new Recognition();
-    recognition.lang = speechLanguage();
+    recognition.lang = languageOf(get().preferences.language).recognition;
     recognition.continuous = true;
     recognition.interimResults = true;
     const current = recognition,
@@ -135,7 +143,7 @@ export function createVoiceController({ get, update, add, respond }) {
           clearTimeout(turnTimer);
           update({
             liveTranscript: event.results[i][0].transcript,
-            status: "Listening · Tap to pause",
+            status: "Listening…",
           });
         }
       }
@@ -148,7 +156,7 @@ export function createVoiceController({ get, update, add, respond }) {
         "paused",
         event.error === "not-allowed"
           ? "Microphone permission denied. You can type instead."
-          : "Paused · Tap the orb to resume",
+          : "Paused · Tap to speak",
       );
     };
     current.onend = () => {
@@ -180,17 +188,33 @@ export function createVoiceController({ get, update, add, respond }) {
       current.start();
       listening = true;
       update({ listening: true });
-      mode("listening", "Listening · Tap to pause");
+      mode("listening", "Listening…");
     } catch {
       pauseCapture();
       mode("paused", "Could not start voice input. You can type instead.");
     }
   }
+  /**
+   * From a tap: allow sound, and get AdvDesk's own voice ready if replies are spoken.
+   * The language is chosen in the consent box, so nothing is downloaded before that
+   * unless a message is sent.
+   */
+  function prepare(download = get().voiceConsent) {
+    if (!get().preferences.voice) return;
+    allowSound();
+    if (download) loadOwnVoice(get().preferences.language);
+  }
+  onOwnVoice(({ state, percent }) =>
+    update({ ownVoice: state, ownVoicePercent: percent ?? 0 }),
+  );
+  if (get().preferences.voice) loadKeptVoice(get().preferences.language);
   return {
+    prepare,
     stop,
     speak,
     finishResponse,
     toggle() {
+      prepare();
       if (get().voiceMode === "speaking") {
         pauseCapture();
         start();
@@ -200,36 +224,47 @@ export function createVoiceController({ get, update, add, respond }) {
         update({
           sendAnswer: captured,
           status: captured
-            ? "Answer captured · Send it or keep speaking"
-            : "Paused · Tap to resume",
+            ? "Send it or keep speaking"
+            : "Paused · Tap to speak",
         });
       } else start();
     },
     allow() {
       update({ voiceConsent: true, dialog: null });
+      prepare();
       try {
         localStorage.setItem("advdesk-voice-consent", "true");
       } catch {
         /* Consent is asked again next time if storage is unavailable. */
       }
       active = true;
-      speak(intro);
+      speak(languageOf(get().preferences.language).intro);
     },
     beginResponse() {
+      prepare(true);
       clearTimeout(turnTimer);
       clearTimeout(restart);
       pendingVoiceTurn = false;
       listening = false;
       recognition?.abort();
-      generation++;
-      window.speechSynthesis?.cancel();
+      silence();
       update({ listening: false, liveTranscript: "", sendAnswer: false });
     },
-    preferenceChanged() {
+    preferenceChanged(key) {
+      if (key === "language") {
+        // Don't finish a message in the old language.
+        if (get().voiceMode === "speaking") stop();
+        prepare();
+        if (!listening) return;
+        // Listen again in the new language; words already captured are still sent.
+        pauseCapture();
+        start();
+        if (pendingVoiceTurn) turnTimer = setTimeout(() => respond(), 3500);
+        return;
+      }
       if (!get().preferences.voice) {
         pendingSpeech = null;
-        generation++;
-        window.speechSynthesis?.cancel();
+        silence();
         if (get().voiceMode === "speaking") {
           if (active) start();
           else mode("paused");
@@ -258,7 +293,7 @@ export function createVoiceController({ get, update, add, respond }) {
       pauseCapture();
       if (get().busy) mode("processing");
       else if (get().turns.at(-1)?.role === "user") respond();
-      else mode("paused", "Microphone paused while you are away");
+      else mode("paused", "Paused · Tap to speak");
     },
   };
 }

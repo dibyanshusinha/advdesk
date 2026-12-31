@@ -13,9 +13,10 @@ import {
   conversationInput,
   CONVERSATION_VERSION,
   MAX_FILES_PER_SESSION,
+  matterInOtherLanguage,
   prepareMatter,
 } from "./conversation.js";
-import { matterInput } from "./matter.js";
+import { matterInput, translationInput } from "./matter.js";
 import { visionEnabled } from "./model-config.js";
 import { conversationFailure } from "./errors.js";
 
@@ -64,6 +65,7 @@ export function createConversationController(app) {
   const sessions = new Map();
   app.locals.converse = converse;
   app.locals.prepareMatter = prepareMatter;
+  app.locals.translateMatter = matterInOtherLanguage;
   const store = (app.locals.sessionStore = createSessionStore());
   const days = retentionDays();
   // Expiry slides forward on every save, so an active conversation never expires mid-use.
@@ -157,14 +159,30 @@ export function createConversationController(app) {
     }
   });
 
-  // Write a matter brief from the conversation. It is returned, not stored: the
-  // browser keeps it with the person's own corrections.
-  router.post("/session/:id/matter", async (req, res) => {
+  // Matters are returned, not stored: the browser keeps them with the person's own
+  // corrections. Work stops if the browser leaves.
+  const matterRoute = (work) => async (req, res) => {
     const cancellation = new AbortController();
     res.on("close", () => cancellation.abort());
     try {
       const value = session(req.params.id);
-      const parsed = matterInput.safeParse(req.body);
+      const result = await work(value, req.body, cancellation.signal);
+      if (!res.destroyed) res.json(result);
+    } catch (error) {
+      if (res.destroyed) return;
+      if (error.status)
+        return res
+          .status(error.status)
+          .json({ error: error.message, code: error.code });
+      console.error("Matter brief failed:", error.code || error.name);
+      res.status(503).json(conversationFailure(error));
+    }
+  };
+  // Write a matter brief from the conversation.
+  router.post(
+    "/session/:id/matter",
+    matterRoute(async (value, body, signal) => {
+      const parsed = matterInput.safeParse(body);
       if (!parsed.success)
         throw httpError(400, "This conversation could not be read.");
       const { turns } = parsed.data;
@@ -183,19 +201,21 @@ export function createConversationController(app) {
         { turns },
         fetch,
         (id) => store.getFile(value.id, id),
-        cancellation.signal,
+        signal,
       );
-      if (!res.destroyed) res.json({ matter });
-    } catch (error) {
-      if (res.destroyed) return;
-      if (error.status)
-        return res
-          .status(error.status)
-          .json({ error: error.message, code: error.code });
-      console.error("Matter brief failed:", error.code || error.name);
-      res.status(503).json(conversationFailure(error));
-    }
-  });
+      return { matter };
+    }),
+  );
+  // Put a brief, with the person's corrections, into the other language.
+  router.post(
+    "/session/:id/matter/translation",
+    matterRoute((_value, body, signal) => {
+      const parsed = translationInput.safeParse(body);
+      if (!parsed.success)
+        throw httpError(400, "This matter could not be read.");
+      return app.locals.translateMatter(parsed.data, fetch, signal);
+    }),
+  );
 
   router.post("/session", (_req, res) => {
     const value = {

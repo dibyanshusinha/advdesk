@@ -3,6 +3,7 @@
  * `current` marks the place in the header all client and advocate pages share.
  */
 import { useEffect, useState } from "react";
+import { Logo } from "../../src/components/Logo.jsx";
 import { SiteHeader } from "../../src/components/SiteHeader.jsx";
 import { api } from "./api.js";
 
@@ -28,7 +29,9 @@ export function Shell({ current, title, wide, children }) {
       ) : (
         <header className="site-header">
           <div>
-            <strong className="brand">AdvDesk</strong>
+            <div className="brand">
+              <Logo />
+            </div>
             <span>{title}</span>
           </div>
         </header>

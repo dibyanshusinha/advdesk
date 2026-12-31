@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { PROVIDERS } from "./src/browser/providers.js";
 
@@ -40,6 +41,33 @@ const browserOnlyBuild = {
   ],
 };
 
+/** Serve ONNX Runtime from this site, for AdvDesk's own voice (public/voice/worker.js). */
+const RUNTIME = ["ort.min.js", "ort-wasm-simd.wasm", "ort-wasm.wasm"];
+const runtimeFile = (name) =>
+  readFile(path(`../node_modules/onnxruntime-web/dist/${name}`));
+const voiceRuntime = {
+  name: "advdesk-voice-runtime",
+  configureServer(server) {
+    server.middlewares.use("/voice/ort/", async (req, res, next) => {
+      const name = req.url.slice(1).split("?")[0];
+      if (!RUNTIME.includes(name)) return next();
+      res.setHeader(
+        "Content-Type",
+        name.endsWith(".js") ? "text/javascript" : "application/wasm",
+      );
+      res.end(await runtimeFile(name));
+    });
+  },
+  async generateBundle() {
+    for (const name of RUNTIME)
+      this.emitFile({
+        type: "asset",
+        fileName: `voice/ort/${name}`,
+        source: await runtimeFile(name),
+      });
+  },
+};
+
 export default defineConfig(({ mode }) => {
   const pages = mode === "pages";
   // Where a prepared matter leads: the advocate directory. Empty hides the button, as on
@@ -55,7 +83,7 @@ export default defineConfig(({ mode }) => {
     define: {
       "import.meta.env.DIRECTORY_PAGE": JSON.stringify(directory || ""),
     },
-    plugins: [...(pages ? [browserOnlyBuild] : []), react()],
+    plugins: [...(pages ? [browserOnlyBuild] : []), voiceRuntime, react()],
     build: {
       outDir: path(pages ? "./dist-pages/" : "./dist/"),
       emptyOutDir: true,

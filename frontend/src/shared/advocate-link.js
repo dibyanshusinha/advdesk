@@ -1,3 +1,8 @@
+import {
+  englishLabels,
+  hindiLabels,
+} from "../../../backend/features/conversation/matter-language.js";
+
 /**
  * The link from a prepared matter to the advocate directory. It carries the kind of case,
  * the city and an anonymous summary and the advocates already in the case, after "#", where browsers keep it from servers. The
@@ -12,11 +17,16 @@ export function advocateLink(directory, matter) {
  * summary, which leaves out names and whatever could be used against the client. Empty
  * for a matter that has no summary.
  */
-export function shortMatter(matter) {
-  const { practice, place, note } = advocateNeeded(matter);
+export function shortMatter(matter, language = "english") {
+  const { practice, place, note } = advocateNeeded(englishLabels(matter));
   if (!note) return "";
   const kind = [practice, place].filter(Boolean).join(", ");
-  return `MATTER\n${kind || "Not known"}\n\nSUMMARY\n${note}\n\nNOT INCLUDED YET\nThis is a short first version. The client will share names, full facts, papers and photos directly.`;
+  const hindi = language === "hindi";
+  const rest = hindi
+    ? "यह पहला छोटा रूप है। नाम, पूरी बातें, कागज़ और फ़ोटो क्लाइंट सीधे देंगे।"
+    : "This is a short first version. The client will share names, full facts, papers and photos directly.";
+  const text = `MATTER\n${kind || "Not known"}\n\nSUMMARY\n${note}\n\nNOT INCLUDED YET\n${rest}`;
+  return hindi ? hindiLabels(text) : text;
 }
 
 function advocateNeeded(matter) {

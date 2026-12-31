@@ -93,6 +93,93 @@ button:disabled {
   background: var(--pale);
 }
 
+.languages {
+  display: flex;
+  width: fit-content;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+}
+
+.orb-area {
+  position: relative;
+  display: grid;
+  margin-bottom: 14px;
+  flex: none;
+  align-self: center;
+}
+
+.orb-area .orb {
+  margin: 0;
+}
+
+/* Fills around the orb while AdvDesk's own voice is downloaded. */
+.voice-ring {
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  background: conic-gradient(var(--blue) var(--loaded), var(--line) 0);
+  mask: radial-gradient(closest-side, #0000 calc(100% - 4px), #000 0);
+  pointer-events: none;
+}
+
+#language {
+  margin: 6px 0 18px;
+}
+
+#choose-language-title span {
+  display: block;
+  font-size: 18px;
+}
+
+#choose-language .note {
+  margin: 18px 0 0;
+}
+
+.language-card {
+  display: block;
+  width: 100%;
+  min-height: 64px;
+  margin-top: 12px;
+  font-size: 20px;
+}
+
+.setting {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+#voice-consent .notice {
+  color: var(--ink);
+  font-size: 18px;
+}
+
+#voice-consent summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.languages button {
+  min-height: 34px;
+  padding: 4px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.languages button[aria-pressed="true"] {
+  background: var(--pale);
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -286,24 +373,12 @@ button:disabled {
   padding: 14px 16px calc(16px + env(safe-area-inset-bottom));
 }
 
-.voice-heading {
-  order: 1;
-  text-align: center;
-}
-
-.voice-heading h1 {
-  font-size: 22px;
-}
-
-.voice-heading #matter-stage {
-  display: none;
-}
-
 .state {
   order: 2;
   min-height: 21px;
+  margin-top: 10px;
   color: var(--blue);
-  font-size: 14px;
+  font-size: 16px;
   text-align: center;
 }
 
@@ -449,34 +524,39 @@ button:disabled {
 
 .turn {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 12px;
-  align-content: start;
+  display: flow-root;
   max-width: 92%;
   margin: 0 0 22px;
 }
 
 .turn.user {
   width: fit-content;
-  min-width: 240px;
   max-width: 85%;
   margin-left: auto;
-  padding: 6px 16px 12px;
+  padding: 11px 8px 11px 16px;
   background: var(--pale);
   border-radius: 12px 12px 2px 12px;
 }
 
-.turn > strong {
-  grid-column: 1;
-  align-self: center;
-  color: var(--muted);
-  font-size: 11px;
-  letter-spacing: 0.05em;
+.turn-name {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 36px;
+  color: var(--blue);
+  font-size: 14px;
+}
+
+/* A small still orb. */
+.turn-name::before {
+  width: 16px;
+  height: 16px;
+  background: radial-gradient(circle at 35% 30%, #5b86dc, #1c3f8f 75%);
+  border-radius: 50%;
+  content: "";
 }
 
 .turn > p {
-  grid-column: 1 / -1;
   font-size: 16px;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -485,9 +565,18 @@ button:disabled {
 
 .turn-controls {
   display: flex;
-  grid-row: 1;
-  grid-column: 2;
+  float: right;
   align-items: center;
+  margin-left: 12px;
+}
+
+/* Inline, so that a short statement gets a bubble as wide as text and buttons. */
+.turn.user > p {
+  display: inline;
+}
+
+.turn.user > .turn-controls {
+  margin-top: -5px;
 }
 
 .turn-control {
@@ -555,10 +644,6 @@ button:disabled {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.turn-photos {
-  grid-column: 1 / -1;
 }
 
 .turn-photos img,
@@ -748,6 +833,10 @@ button:disabled {
   border-left: 4px solid var(--amber);
 }
 
+.matter-paper-head > .btn {
+  margin-left: auto;
+}
+
 .matter-paper-head {
   display: flex;
   gap: 12px;
@@ -882,10 +971,6 @@ dialog .actions {
     padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
   }
 
-  .voice-heading {
-    display: none;
-  }
-
   .orb {
     width: 76px;
     margin-bottom: 6px;
@@ -936,10 +1021,15 @@ dialog .actions {
   }
 
   .matter-cover {
+    margin-top: 8pt;
     margin-bottom: 14pt;
     padding-bottom: 8pt;
     white-space: pre-line;
     border-bottom: 1px solid #000;
+  }
+
+  .matter-version-print + .matter-version-print {
+    break-before: page;
   }
 
   .matter-print h3 {
@@ -987,4 +1077,13 @@ dialog .actions {
 
 #matter-short summary {
   cursor: pointer;
+}
+
+/* Read out by screen readers only. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }

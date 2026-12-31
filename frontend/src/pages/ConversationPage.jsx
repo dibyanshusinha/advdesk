@@ -2,6 +2,7 @@
  * Render typed/voice conversation controls and the chat transcript.
  * Sending, retries and history updates are coordinated by workspace actions.
  */
+import { textIn } from "../shared/hindi.js";
 import { useWorkspace } from "../app/workspace-context.jsx";
 import { Chat } from "../components/Chat.jsx";
 import { VoiceOrb } from "../components/VoiceOrb.jsx";
@@ -10,34 +11,29 @@ import { useRef, useState } from "react";
 
 export function ConversationPage() {
   const { state: s, actions: a } = useWorkspace();
+  const t = textIn(s.preferences.language);
   const [message, setMessage] = useState("");
   const picker = useRef(null);
   return (
     <section
       className="conversation"
       id="conversation"
-      aria-labelledby="conversation-title"
+      aria-label={t("Conversation")}
       hidden={s.page !== "conversation"}
     >
-      <div className="voice-heading">
-        <p className="note" id="matter-stage" role="status">
-          Your conversation
-        </p>
-        <h1 id="conversation-title">I'm here. Take your time.</h1>
-        <p className="note">Tell your story in your own words.</p>
-      </div>
+      <h1 className="unseen">{t("Conversation")}</h1>
       <VoiceOrb />
       <p className="state" id="voice-state" role="status">
-        {s.status}
+        {t(s.status)}
       </p>
       <button
         type="button"
         className="btn subtle interrupt"
         id="interrupt"
         onClick={a.microphone}
-        hidden={s.voiceMode !== "speaking"}
+        hidden={s.voiceMode !== "speaking" || s.voiceWaiting}
       >
-        Interrupt
+        {t("Interrupt")}
       </button>
       <Chat />
       <div className="composer-area">
@@ -53,8 +49,8 @@ export function ConversationPage() {
           <button
             id="retry-ai"
             type="button"
-            aria-label="Retry response"
-            title="Retry response"
+            aria-label={t("Retry response")}
+            title={t("Retry response")}
             onClick={() => a.respond()}
             hidden={!s.retry}
           >
@@ -75,16 +71,18 @@ export function ConversationPage() {
           </button>
         </div>
         {s.attachments.length > 0 && (
-          <ul className="pending-photos" aria-label="Photos to send">
+          <ul className="pending-photos" aria-label={t("Photos to send")}>
             {s.attachments.map((file, i) => (
               <li key={file.id}>
                 <img
                   src={photoUrl(s.sessionId, file.id)}
-                  alt={file.name || `Photo ${i + 1}`}
+                  alt={file.name || t("Photo {number}", { number: i + 1 })}
                 />
                 <button
                   type="button"
-                  aria-label={`Remove ${file.name || `photo ${i + 1}`}`}
+                  aria-label={t("Remove {name}", {
+                    name: file.name || t("Photo {number}", { number: i + 1 }),
+                  })}
                   onClick={() => a.removeAttachment(file.id)}
                 >
                   ×
@@ -118,8 +116,8 @@ export function ConversationPage() {
               <button
                 type="button"
                 id="attach"
-                aria-label="Add photos or video"
-                title="Add photos or video"
+                aria-label={t("Add photos or video")}
+                title={t("Add photos or video")}
                 disabled={s.uploading}
                 onClick={() => picker.current.click()}
               >
@@ -141,8 +139,8 @@ export function ConversationPage() {
           )}
           <input
             id="message"
-            aria-label="Your message"
-            placeholder="Type instead…"
+            aria-label={t("Your message")}
+            placeholder={t("Type here…")}
             maxLength="12000"
             required={s.attachments.length === 0}
             value={message}
@@ -150,8 +148,8 @@ export function ConversationPage() {
           />
           <button
             type="submit"
-            aria-label="Send reply"
-            title="Send reply"
+            aria-label={t("Send reply")}
+            title={t("Send reply")}
             disabled={s.uploading}
           >
             <svg
@@ -176,7 +174,7 @@ export function ConversationPage() {
           onClick={a.sendAnswer}
           hidden={!s.sendAnswer}
         >
-          Send answer
+          {t("Send answer")}
         </button>
         <button
           className="btn subtle"
@@ -190,8 +188,8 @@ export function ConversationPage() {
           }
         >
           {s.matter
-            ? "Open matter for your advocate"
-            : "Prepare matter for your advocate"}
+            ? t("Open matter for your advocate")
+            : t("Prepare matter for your advocate")}
         </button>
       </div>
     </section>

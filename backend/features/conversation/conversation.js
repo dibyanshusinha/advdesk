@@ -5,7 +5,7 @@
  */
 import { readFileSync } from "node:fs";
 import { DEFAULT_CONTEXT_CHARS, replyTo } from "./turn.js";
-import { writeMatter } from "./matter.js";
+import { translateMatter, writeMatter } from "./matter.js";
 import { serverModel, visionEnabled } from "./model-config.js";
 
 export * from "./turn.js";
@@ -13,6 +13,7 @@ export * from "./turn.js";
 const prompt = (file) => readFileSync(new URL(file, import.meta.url), "utf8");
 const policy = prompt("./reply-prompt.md");
 const matterPolicy = prompt("./matter-prompt.md");
+const translationPolicy = prompt("./matter-translation-prompt.md");
 
 function contextBudget() {
   const value = Number(
@@ -34,8 +35,12 @@ const options = (transport, loadFile) => ({
     return file && { ...file, data: file.buffer.toString("base64") };
   },
 });
-export async function converse({ turns }, transport = fetch, loadFile) {
-  return replyTo(turns, { ...options(transport, loadFile), policy });
+export async function converse(
+  { turns, language },
+  transport = fetch,
+  loadFile,
+) {
+  return replyTo(turns, { ...options(transport, loadFile), policy, language });
 }
 export async function prepareMatter(
   { turns },
@@ -46,6 +51,13 @@ export async function prepareMatter(
   return writeMatter(turns, {
     ...options(transport, loadFile),
     policy: matterPolicy,
+    signal,
+  });
+}
+export async function matterInOtherLanguage(input, transport = fetch, signal) {
+  return translateMatter(input, {
+    ...options(transport),
+    policy: translationPolicy,
     signal,
   });
 }
