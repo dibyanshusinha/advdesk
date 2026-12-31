@@ -1,4 +1,4 @@
-/** AdvDesk's logo, a desk and an advocate's tie, and its name. public/favicon.svg is a simpler drawing for the tab. */
+/** AdvDesk's logo, a desk and an advocate's tie, and its name. public/favicon.svg is the same drawing, narrower for the tab. */
 export const Logo = () => (
   <>
     <svg
