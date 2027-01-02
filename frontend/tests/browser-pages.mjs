@@ -137,17 +137,17 @@ try {
     page.getByText(`Reply ${n}. When did it happen?`).waitFor();
   await page.goto(home);
 
-  // Nothing works before login, and wrong keys are refused.
-  const logIn = async (key) => {
+  // Nothing works before the login key, and wrong keys are refused.
+  const authorise = async (key) => {
     await page.locator("#login-key").fill(key);
-    await page.getByRole("button", { name: "Log in" }).click();
+    await page.getByRole("button", { name: "Authorise" }).click();
   };
   await page.locator("#login").waitFor();
   assert.equal(await page.locator("#message").count(), 0);
-  await logIn(loginKey.toLowerCase());
-  await page.getByText("That login key is not right.").waitFor();
+  await authorise(loginKey.toLowerCase());
+  await page.getByText("That access key is not right.").waitFor();
   // A phone keyboard may add a space at the end.
-  await logIn(`${loginKey} `);
+  await authorise(`${loginKey} `);
   await page.locator("#new-matter").click();
   await page
     .locator("#choose-language")
@@ -298,7 +298,9 @@ try {
     .getByRole("button", { name: "English" })
     .click();
   await page.locator("#back").click();
-  await page.locator("#log-out").click();
+  // "Log in" in the header is the separate account, so nothing here may say "Log out".
+  assert.equal(await page.getByText("Log out").count(), 0);
+  await page.locator("#unauthorise").click();
   await page.locator("#login").waitFor();
   const left = await page.evaluate(async () => {
     const database = await new Promise((resolve) => {
@@ -314,19 +316,19 @@ try {
   });
   assert.deepEqual(left, [0, 0]);
 
-  // Without "Stay signed in", a reload asks again; a replaced login key locks the page.
-  await page.getByLabel("Stay signed in on this device").uncheck();
-  await logIn(loginKey);
+  // Without "Keep this browser authorised", a reload asks again; a replaced login key locks the page.
+  await page.getByLabel("Keep this browser authorised").uncheck();
+  await authorise(loginKey);
   await page.locator("#new-matter").waitFor();
   await page.reload();
-  await logIn(loginKey);
+  await authorise(loginKey);
   await page.locator("#new-matter").waitFor();
   assert.equal(seal({ ...access, ADVDESK_PAGES_LOGIN_KEY: "another key" }), "");
   await page.reload();
   await page.locator("#login").waitFor();
   assert.deepEqual(problems, []);
   console.log(
-    "GitHub Pages browser checks passed: login, encrypted key, shared prompt, photos, reload, rejected key, blocked requests, Claude, matter brief, log out, replaced login key and phone layout.",
+    "GitHub Pages browser checks passed: login, encrypted key, shared prompt, photos, reload, rejected key, blocked requests, Claude, matter brief, unauthorise, replaced login key and phone layout.",
   );
 } finally {
   await browser.close();

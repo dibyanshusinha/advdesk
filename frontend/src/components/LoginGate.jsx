@@ -1,6 +1,6 @@
-/** Show the app only after login (GitHub Pages build; elsewhere there is no login). */
+/** Show the app only after the login key authorises the browser (GitHub Pages build; elsewhere it is open). */
 import { useState } from "react";
-import { currentAccess, logIn } from "../browser/access.js";
+import { currentAccess, authorise } from "../browser/access.js";
 import { SiteHeader } from "./SiteHeader.jsx";
 import { browserOnly } from "../shared/api.js";
 
@@ -21,13 +21,13 @@ export function LoginGate({ children }) {
           event.preventDefault();
           setBusy(true);
           setProblem(null);
-          const failure = await logIn(key, remember);
+          const failure = await authorise(key, remember);
           setBusy(false);
           if (failure) setProblem(failure);
           else setOpen(true);
         }}
       >
-        <h1>Log in</h1>
+        <h1>Authorise this browser</h1>
         {import.meta.env.DIRECTORY_PAGE && (
           <p>
             <a href={import.meta.env.DIRECTORY_PAGE}>
@@ -43,7 +43,7 @@ export function LoginGate({ children }) {
           readOnly
           hidden
         />
-        <label htmlFor="login-key">Login key</label>
+        <label htmlFor="login-key">Access key</label>
         <input
           id="login-key"
           name="password"
@@ -59,10 +59,10 @@ export function LoginGate({ children }) {
             checked={remember}
             onChange={(event) => setRemember(event.target.checked)}
           />
-          Stay signed in on this device
+          Keep this browser authorised
         </label>
         <button className="btn primary" disabled={busy}>
-          {busy ? "Checking…" : "Log in"}
+          {busy ? "Checking…" : "Authorise"}
         </button>
         <p className="feedback" role="alert">
           {problem}
