@@ -12,7 +12,7 @@ export const HINDI = {
   "Speak or type at your own pace.": "आराम से बोलिए या लिखिए।",
   "Continue conversation": "बातचीत जारी रखें",
   "Pick up where you left off.": "जहाँ रुके थे, वहीं से शुरू करें।",
-  "Log out": "लॉग आउट",
+  "Unauthorise this browser": "इस ब्राउज़र की अनुमति हटाएँ",
   "Are you an advocate?": "क्या आप वकील हैं?",
   "Log in or create your profile": "लॉग इन करें या प्रोफ़ाइल बनाएँ",
   // Conversation

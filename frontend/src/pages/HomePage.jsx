@@ -1,7 +1,7 @@
 /** Entry points for a new chat or the active conversation retained in this tab. */
 import { textIn } from "../shared/hindi.js";
 import { useWorkspace } from "../app/workspace-context.jsx";
-import { logOut } from "../browser/access.js";
+import { unauthorise } from "../browser/access.js";
 import { browserOnly } from "../shared/api.js";
 export function HomePage() {
   const { state: s, actions: a } = useWorkspace();
@@ -43,19 +43,6 @@ export function HomePage() {
           </span>
           <span aria-hidden="true">→</span>
         </button>
-        {browserOnly && (
-          <button
-            className="btn subtle"
-            id="log-out"
-            onClick={async () => {
-              a.stop();
-              await logOut();
-              location.reload();
-            }}
-          >
-            {t("Log out")}
-          </button>
-        )}
       </div>
       {import.meta.env.DIRECTORY_PAGE && (
         <p className="home-advocate">
@@ -64,6 +51,21 @@ export function HomePage() {
             {t("Log in or create your profile")}
           </a>
         </p>
+      )}
+      {/* Removes the login key from this browser. Not "Log out": the header's "Log in" is
+          for the separate client and advocate accounts. */}
+      {browserOnly && (
+        <button
+          className="btn subtle unauthorise"
+          id="unauthorise"
+          onClick={async () => {
+            a.stop();
+            await unauthorise();
+            location.reload();
+          }}
+        >
+          {t("Unauthorise this browser")}
+        </button>
       )}
     </section>
   );
